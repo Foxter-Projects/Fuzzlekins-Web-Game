@@ -1,91 +1,135 @@
 // Village layout, taken from your sketch. North is -z, south is +z.
 const World = {
-  limit: 13.3,          // Pip can't walk past this radius
-  obstacles: [],        // {x, z, r}
-  southTop: [],         // fades so it never hides Pip
-  build(scene) {
-    const mat = (color, glow) => new THREE.MeshLambertMaterial({
-      color, flatShading: true, emissive: glow || 0x000000 });
-    const snow = mat(0xcdd9ee), path = mat(0x8e95a8), wood = mat(0x8a5a3b),
-          stone = mat(0x8d93a6), leaf = mat(0x2f6b55), rock = mat(0x6d7794),
-          lamp = mat(0xffc766, 0xcc8833), crystal = mat(0x8fe4ff, 0x2a9fd0);
-    const add = (geo, m, x, y, z, parent = scene) => {
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.position.set(x, y, z);
-      parent.add(mesh);
-      return mesh;
-    };
-    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-    const cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s);
-    const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
-    const block = (x, z, r) => this.obstacles.push({ x, z, r });
+limit: 13.3,          // Pip can’t walk past this radius
+obstacles: [],        // {x, z, r}
+northOpen: false,
+fires: [],
+northTop: [],
+southTop: [],         // fades so it never hides Pip
+build(scene) {
+const mat = (color, glow) => new THREE.MeshLambertMaterial({
+color, flatShading: true, emissive: glow || 0x000000 });
+const snow = mat(0xcdd9ee), path = mat(0x8e95a8), wood = mat(0x8a5a3b),
+stone = mat(0x8d93a6), leaf = mat(0x2f6b55), rock = mat(0x6d7794),
+lamp = mat(0xffc766, 0xcc8833), crystal = mat(0x8fe4ff, 0x2a9fd0);
+const add = (geo, m, x, y, z, parent = scene) => {
+const mesh = new THREE.Mesh(geo, m);
+mesh.position.set(x, y, z);
+parent.add(mesh);
+return mesh;
+};
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s);
+const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
+const block = (x, z, r) => this.obstacles.push({ x, z, r });
 
-    // Ground and roads
-    add(cyl(27, 27, 1, 48), snow, 0, -0.5, 0);
-    add(box(2.2, 0.04, 62), path, 0, 0.02, 0);          // main road
-    add(cyl(5, 5, 0.06, 24), path, 0, 0.03, 0);         // plaza
+```
+// Ground and roads
+add(cyl(27, 27, 1, 48), snow, 0, -0.5, 0);
+add(box(2.2, 0.04, 62), path, 0, 0.02, 0);          // main road
+add(cyl(5, 5, 0.06, 24), path, 0, 0.03, 0);         // plaza
 
-    // A: crystal tower
-    add(cyl(1.1, 1.5, 3.2, 8), stone, 0, 1.6, 0);
-    add(cyl(1.4, 1.4, 0.35, 8), wood, 0, 3.35, 0);
-    this.crystal = add(new THREE.OctahedronGeometry(1), crystal, 0, 4.9, 0);
-    this.crystal.scale.set(0.8, 1.3, 0.8);
-    const glow = new THREE.PointLight(0x66d4ff, 0.6, 12);
-    glow.position.set(0, 5, 0);
-    scene.add(glow);
-    block(0, 0, 1.7);
+// A: crystal tower
+add(cyl(1.1, 1.5, 3.2, 8), stone, 0, 1.6, 0);
+add(cyl(1.4, 1.4, 0.35, 8), wood, 0, 3.35, 0);
+this.crystal = add(new THREE.OctahedronGeometry(1), crystal, 0, 4.9, 0);
+this.crystal.scale.set(0.8, 1.3, 0.8);
+this.crystal.visible = false;                       // stolen!
+const glow = new THREE.PointLight(0x66d4ff, 0, 12);
+glow.position.set(0, 5, 0);
+scene.add(glow);
+block(0, 0, 1.7);
 
-    // H: six houses with their paths
-    [[-8.5,-8],[8.5,-8],[-11.5,0],[11.5,0],[-8.5,8.5],[8.5,8]].forEach(([x, z]) => {
-      const len = Math.hypot(x, z), angle = Math.atan2(x, z);
-      add(box(1.2, 0.05, len), path, x / 2, 0.025, z / 2).rotation.y = angle;
-      const house = new THREE.Group();
-      house.position.set(x, 0, z);
-      house.rotation.y = angle + Math.PI;               // door faces the tower
-      scene.add(house);
-      add(box(2.6, 1.8, 2.4), wood, 0, 0.9, 0, house);
-      add(cone(2.25, 1.5, 4), snow, 0, 2.55, 0, house).rotation.y = Math.PI / 4;
-      add(box(0.7, 1.1, 0.1), stone, 0, 0.55, 1.22, house);
-      add(box(0.45, 0.45, 0.1), lamp, -0.8, 1.05, 1.22, house);
-      add(box(0.45, 0.45, 0.1), lamp, 0.8, 1.05, 1.22, house);
-      block(x, z, 1.7);
-    });
+// H: six houses with their paths
+[[-8.5,-8],[8.5,-8],[-11.5,0],[11.5,0],[-8.5,8.5],[8.5,8]].forEach(([x, z]) => {
+  const len = Math.hypot(x, z), angle = Math.atan2(x, z);
+  add(box(1.2, 0.05, len), path, x / 2, 0.025, z / 2).rotation.y = angle;
+  const house = new THREE.Group();
+  house.position.set(x, 0, z);
+  house.rotation.y = angle + Math.PI;               // door faces the tower
+  scene.add(house);
+  add(box(2.6, 1.8, 2.4), wood, 0, 0.9, 0, house);
+  add(cone(2.25, 1.5, 4), snow, 0, 2.55, 0, house).rotation.y = Math.PI / 4;
+  add(box(0.7, 1.1, 0.1), stone, 0, 0.55, 1.22, house);
+  add(box(0.45, 0.45, 0.1), lamp, -0.8, 1.05, 1.22, house);
+  add(box(0.45, 0.45, 0.1), lamp, 0.8, 1.05, 1.22, house);
+  block(x, z, 1.7);
 
-    // Pine tree: used for T trees and the B forest ring
-    const pine = (x, z, s) => {
-      add(cyl(0.15 * s, 0.2 * s, 0.6 * s, 5), wood, x, 0.3 * s, z);
-      add(cone(0.9 * s, 1.4 * s, 6), leaf, x, 1.2 * s, z);
-      add(cone(0.65 * s, 1.1 * s, 6), leaf, x, 1.9 * s, z);
-      add(cone(0.3 * s, 0.45 * s, 6), snow, x, 2.45 * s, z);
-    };
-
-    // T: eight small trees
-    [[-4.2,-10.2],[4.2,-10],[-8.5,-3.7],[9,-4],[-8.6,3.5],[8.6,3.5],[-4,9.5],[4.2,9.5]]
-      .forEach(([x, z]) => { pine(x, z, 1); block(x, z, 0.6); });
-
-    // B: forest and mountains, leaving the road open
-    for (let ring = 0; ring < 4; ring++) {
-      const radius = 16.2 + ring * 2.4, count = 46 + ring * 6;
-      for (let i = 0; i < count; i++) {
-        const a = (i + ring * 0.5) / count * Math.PI * 2;
-        const x = Math.sin(a) * radius, z = Math.cos(a) * radius;
-        if (Math.abs(x) < 2.6) continue;
-        if (ring === 3 && i % 3 === 0) {
-          add(cone(2.8, 6, 5), rock, x, 3, z);
-          add(cone(1.15, 2.45, 5), snow, x, 4.8, z);
-        } else pine(x, z, 1.2 + (i % 3) * 0.25);
-      }
-    }
-
-    // F: arch gates (north and south)
-    [-15.3, 15.3].forEach(z => {
-      add(box(0.6, 3.4, 0.7), wood, -1.7, 1.7, z);
-      add(box(0.6, 3.4, 0.7), wood, 1.7, 1.7, z);
-      const beam = add(box(4.6, 0.6, 0.9), wood.clone(), 0, 3.6, z);
-      const cap = add(box(4.8, 0.2, 1.1), snow.clone(), 0, 4, z);
-      if (z > 0) this.southTop = [beam, cap];
-      add(box(0.3, 0.4, 0.3), lamp, -1.7, 2.6, z + 0.5);
-      add(box(0.3, 0.4, 0.3), lamp, 1.7, 2.6, z + 0.5);
-    });
+  if ((x === -11.5 && z === 0) || (x === 8.5 && z === 8)) {     // small fires
+    const flame = add(cone(0.45, 1.1, 5), mat(0xffa13d, 0xdd4a10), 0.4, 3.1, 0.3, house);
+    const light = new THREE.PointLight(0xff7a2a, 0.8, 7);
+    light.position.set(0.4, 3.4, 0.3);
+    house.add(light);
+    this.fires.push(flame);
   }
+});
+
+// Pine tree: used for T trees and the B forest ring
+const pine = (x, z, s) => {
+  add(cyl(0.15 * s, 0.2 * s, 0.6 * s, 5), wood, x, 0.3 * s, z);
+  add(cone(0.9 * s, 1.4 * s, 6), leaf, x, 1.2 * s, z);
+  add(cone(0.65 * s, 1.1 * s, 6), leaf, x, 1.9 * s, z);
+  add(cone(0.3 * s, 0.45 * s, 6), snow, x, 2.45 * s, z);
+};
+
+// T: eight small trees
+[[-4.2,-10.2],[4.2,-10],[-8.5,-3.7],[9,-4],[-8.6,3.5],[8.6,3.5],[-4,9.5],[4.2,9.5]]
+  .forEach(([x, z]) => { pine(x, z, 1); block(x, z, 0.6); });
+
+// B: forest and mountains, leaving the road open
+for (let ring = 0; ring < 4; ring++) {
+  const radius = 16.2 + ring * 2.4, count = 46 + ring * 6;
+  for (let i = 0; i < count; i++) {
+    const a = (i + ring * 0.5) / count * Math.PI * 2;
+    const x = Math.sin(a) * radius, z = Math.cos(a) * radius;
+    if (Math.abs(x) < 2.6) continue;
+    if (ring === 3 && i % 3 === 0) {
+      add(cone(2.8, 6, 5), rock, x, 3, z);
+      add(cone(1.15, 2.45, 5), snow, x, 4.8, z);
+    } else pine(x, z, 1.2 + (i % 3) * 0.25);
+  }
+}
+
+// Village Elder, with a marker over his head
+const elder = new THREE.Group();
+elder.position.set(2.2, 0, 3);
+scene.add(elder);
+const ball = new THREE.IcosahedronGeometry(1, 1), robe = mat(0x6a4c93), fur = mat(0xc9b59a);
+add(cone(0.7, 1.3, 7), robe, 0, 0.65, 0, elder);
+add(ball, fur, 0, 1.5, 0, elder).scale.setScalar(0.45);
+add(cone(0.3, 0.7, 6), snow, 0, 1.15, 0.38, elder).rotation.x = Math.PI;     // beard
+[-1, 1].forEach(s => {
+  add(ball, fur, 0.28 * s, 1.92, 0, elder).scale.setScalar(0.15);
+  add(ball, stone, 0.16 * s, 1.58, 0.42, elder).scale.setScalar(0.07);
+});
+add(cyl(0.06, 0.06, 1.9, 5), wood, 0.75, 0.95, 0, elder);                    // staff
+this.marker = add(new THREE.OctahedronGeometry(0.28), lamp, 0, 2.9, 0, elder);
+this.elder = elder;
+block(2.2, 3, 0.7);
+
+// F: arch gates (north and south)
+[-15.3, 15.3].forEach(z => {
+  add(box(0.6, 3.4, 0.7), wood, -1.7, 1.7, z);
+  add(box(0.6, 3.4, 0.7), wood, 1.7, 1.7, z);
+  const beam = add(box(4.6, 0.6, 0.9), wood.clone(), 0, 3.6, z);
+  const cap = add(box(4.8, 0.2, 1.1), snow.clone(), 0, 4, z);
+  if (z > 0) this.southTop = [beam, cap];
+  else {                                            // north doors start closed
+    this.northTop = [beam, cap];
+    this.doors = new THREE.Group();
+    scene.add(this.doors);
+    add(box(2.8, 2.8, 0.25), wood, 0, 1.4, z, this.doors);
+    add(box(2.9, 0.2, 0.35), stone, 0, 0.8, z, this.doors);
+    add(box(2.9, 0.2, 0.35), stone, 0, 2.1, z, this.doors);
+  }
+  add(box(0.3, 0.4, 0.3), lamp, -1.7, 2.6, z + 0.5);
+  add(box(0.3, 0.4, 0.3), lamp, 1.7, 2.6, z + 0.5);
+});
+```
+
+},
+openNorthGate() {
+this.northOpen = true;
+this.doors.visible = false;
+}
 };
