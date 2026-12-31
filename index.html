@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -9,12 +10,24 @@
 <body>
   <canvas id="game" aria-label="Fuzzlekins village"></canvas>
   <div id="title">Fuzzlekins</div>
+  <div id="quest" hidden></div>
+  <div id="arrow" hidden>▲</div>
+  <button id="talk" hidden>Talk</button>
   <div id="hint">Drag anywhere to walk</div>
   <div id="stick" hidden><div id="knob"></div></div>
+  <div id="dialogue" hidden>
+    <button id="skip">Skip</button>
+    <div id="bubble">
+      <strong id="who"></strong>
+      <p id="line"></p>
+      <small>Tap to continue</small>
+    </div>
+  </div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="js/world.js"></script>
   <script src="js/player.js"></script>
   <script src="js/controls.js"></script>
+  <script src="js/dialogue.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
