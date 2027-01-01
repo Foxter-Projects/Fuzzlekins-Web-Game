@@ -2,7 +2,7 @@
 (async () => {
   const el = id => document.getElementById(id);
   const canvas = el('game'), quest = el('quest'), talk = el('talk'), arrow = el('arrow'),
-        skips = el('skips'), again = el('again'), fadeBox = el('fade');
+        again = el('again'), fadeBox = el('fade');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 
@@ -32,13 +32,17 @@
   addEventListener('resize', resize);
   resize();
 
+  Save.load();
+  Menu.show('title-screen');
+  if (new URLSearchParams(location.search).has('test')) Save.data.reached = Menu.lastLevel;   // ?test opens every level
+
   const setQuest = text => { quest.textContent = text; quest.hidden = false; };
   let story, levels;
   try {
     story = await (await fetch('data/story.json')).json();
     levels = await (await fetch('data/levels.json')).json();
   } catch (err) {
-    setQuest('Data did not load. Check the data folder and refresh.');
+    el('menu-note').textContent = 'Data did not load. Check the data folder and refresh.';
     return;
   }
 
@@ -61,6 +65,7 @@
       spawns: [['shadowfelon', 0, -10]],
       onClear: () => {
         World.openNorthGate();
+        Save.set({ at: 1, reached: Math.max(1, Save.data.reached) });
         setQuest('Leave through the north gate');
         Dialogue.start(story.victory);
       },
@@ -71,13 +76,19 @@
 
   function talkToElder() {
     talk.hidden = true;
+    again.hidden = true;
+    if (!carrying && World.pieces[0].visible) {
+      Dialogue.start(story.restored, offerMap);
+      return;
+    }
     if (carrying) {
       Dialogue.start(story.return, () => {
         carrying = false;
         World.marker.visible = false;
         World.setPieces(1);
+        Save.set({ pieces: 1, carrying: false });
         setQuest('Chapter 1 complete! 1 of 5 pieces found');
-        Dialogue.start(story.restored);
+        Dialogue.start(story.restored, offerMap);
       });
       return;
     }
@@ -112,9 +123,15 @@
     }
   }
 
+  function offerMap() {
+    again.textContent = 'Level Map';
+    again.hidden = false;
+  }
+
   function startLevel(number) {
     const level = levels[number];
     current = number;
+    el('title').textContent = level.name;
     const count = (lit, all) => setQuest(lit === all
       ? 'The path is open. Keep going!'
       : level.beam ? 'Spark the mirrors to guide the light'
@@ -145,11 +162,12 @@
   // Fade to black, change area, fade back in
   function travel(title, change) {
     busy = true;
-    skips.hidden = true;
+    arrow.hidden = talk.hidden = true;
     again.hidden = true;
     fadeBox.textContent = title;
     fadeBox.classList.add('show');
     setTimeout(() => {
+      Menu.close();
       change();
       setTimeout(() => { fadeBox.classList.remove('show'); busy = false; }, 900);
     }, 700);
@@ -161,13 +179,16 @@
       Dialogue.close();
       giveWand();
       checkpoint = 0;
+      Save.set({ at: number, reached: Math.max(number, Save.data.reached) });
       startLevel(number);
     });
   }
 
+  // The village after level 4, with or without a piece to hand over
   function goHome() {
     travel('Back to the village', () => {
       Combat.stop();
+      giveWand();
       scene = village;
       village.add(Player.model);
       Player.area = World;
@@ -176,34 +197,89 @@
       target.copy(Player.model.position);
       World.closeNorthGate();
       World.putOutFires();
-      World.setPieces(0);
-      World.marker.visible = true;
-      carrying = true;
+      World.setPieces(Save.data.pieces);
+      carrying = !Save.data.pieces;
+      World.marker.visible = carrying;
       complete = false;
-      skips.hidden = false;
-      setQuest('Bring the piece to the Village Elder');
+      el('title').textContent = 'The Village';
+      el('hint').hidden = true;
+      Save.set({ at: 'village', carrying });
+      if (carrying) setQuest('Bring the piece to the Village Elder');
+      else {
+        setQuest(`${Save.data.pieces} of 5 pieces found`);
+        offerMap();
+      }
     });
+  }
+
+  function startStory() {
+    travel('A quiet night...', () => {
+      el('title').textContent = 'The Village';
+      Dialogue.start(story.intro, () => setQuest('Find the Village Elder'));
+    });
+  }
+
+  // Reloading the page is the cleanest way to put the whole village back
+  function reload(autoplay) {
+    try { if (autoplay) sessionStorage.setItem('fuzzlekins-go', 'yes'); } catch (err) { /* private mode */ }
+    location.reload();
   }
 
   talk.addEventListener('click', talkToElder);
   addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'e' && !talk.hidden && !Dialogue.open) talkToElder();
   });
-  // test buttons: jump straight to a level (removed once saving arrives)
-  Object.keys(levels).forEach(n => {
-    const b = document.createElement('button');
-    b.textContent = 'Level ' + n;
-    b.addEventListener('click', () => goTo(Number(n)));
-    skips.appendChild(b);
-  });
   // after a level: play the next one, or replay the last one
-  again.addEventListener('click', () => goTo(levels[current + 1] ? current + 1 : current));
+  again.addEventListener('click', () => {
+    again.blur();
+    if (scene === village) Menu.show('map');
+    else goTo(levels[current + 1] ? current + 1 : current);
+  });
 
-  Dialogue.start(story.intro, () => setQuest('Find the Village Elder'));
+  Menu.init({
+    play: () => {
+      if (busy) return;
+      const at = Save.data.at;
+      if (at === 'village') goHome();
+      else if (levels[at]) goTo(at);
+      else startStory();
+    },
+    newGame: () => {
+      Save.set({ at: 'start', reached: 0, pieces: 0, carrying: false });
+      reload(true);
+    },
+    level: n => { if (!busy) goTo(n); },
+    restart: () => {
+      if (busy) return;
+      if (scene !== village) goTo(current);
+      else if (hasWand && !Combat.active) Menu.close();      // nothing to restart here
+      else reload(true);
+    },
+    home: () => reload(false)
+  });
+
+  // New Game reloads the page, then starts by itself
+  try {
+    if (sessionStorage.getItem('fuzzlekins-go')) {
+      sessionStorage.removeItem('fuzzlekins-go');
+      el('play').click();
+    }
+  } catch (err) { /* private mode */ }
+
+  // Pause when the player leaves the tab or presses Escape
+  const canPause = () => !Menu.open && !busy && !Dialogue.open;
+  document.addEventListener('visibilitychange', () => { if (document.hidden && canPause()) Menu.show('paused'); });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (canPause()) Menu.show('paused');
+    else if (Menu.open && Menu.stack[0] !== 'title-screen') Menu.back();
+    else if (Menu.stack.length > 1) Menu.back();
+  });
 
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
+    if (Menu.open) return;            // the game stands still behind a menu
     const me = Player.model.position, elder = World.elder.position;
     const inVillage = scene === village;
     const frozen = busy || complete || Dialogue.open;
@@ -230,6 +306,7 @@
         if (!Dialogue.open && !busy && Math.hypot(me.x - piece.position.x, me.z - piece.position.z) < 1.4) {
           Forest.piece = null;
           Forest.scene.remove(piece);
+          Save.set({ at: 'village' });
           Dialogue.start(story.piece, goHome);
         }
       }
@@ -237,6 +314,7 @@
       complete = true;
       Combat.stop();
       const more = levels[current + 1];
+      if (more) Save.set({ at: current + 1, reached: Math.max(current + 1, Save.data.reached) });
       setQuest(`Level ${current} complete!` + (more ? '' : ` Level ${current + 1} comes next.`));
       again.textContent = more ? `Play level ${current + 1}` : `Play level ${current} again`;
       again.hidden = false;

@@ -1,0 +1,71 @@
+/* Title screen, level map, pause, settings and help */
+.screen { position: fixed; inset: 0; z-index: 2; }
+.screen[hidden] { display: none; }
+
+#title-screen { background: #10182e url("../assets/images/title.jpg") center bottom / cover no-repeat;
+  display: flex; flex-direction: column; align-items: center; }
+#logo { width: min(88vw, 430px); margin-top: calc(7vh + env(safe-area-inset-top)); }
+#title-buttons { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; margin-top: 2vh; }
+#menu-note { margin: 8px 20px; text-align: center; text-shadow: 0 2px 4px #000; }
+
+/* wooden buttons */
+.plank { width: 232px; height: 68px; padding: 6px 0 0; border-radius: 0; font-size: 21px; color: #fff4dc;
+  text-shadow: 0 2px 3px #4a2410, 0 0 6px #4a2410;
+  background: url("../assets/images/button.png") center / 100% 100% no-repeat; }
+.plank.main { width: 300px; height: 74px; font-size: 26px; background-image: url("../assets/images/button-main.png"); }
+.plank:active, .icon:active { transform: scale(.96); }
+.plank:disabled { opacity: .7; }
+.plank[hidden] { display: none; }
+
+#corner { position: absolute; right: 10px; top: calc(10px + env(safe-area-inset-top)); display: flex; gap: 6px; }
+.icon { width: 48px; height: 48px; padding: 0; border-radius: 0; background: center / contain no-repeat; }
+.icon.settings { background-image: url("../assets/images/icon-settings.png"); }
+.icon.help { background-image: url("../assets/images/icon-help.png"); }
+
+/* panels */
+.shade { background: rgba(8, 12, 28, .88); display: flex; align-items: center; justify-content: center; }
+.panel { width: min(330px, 88vw); max-height: 88vh; overflow-y: auto; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.panel h2 { margin: 0 0 4px; font-size: 28px; color: #ffc766; }
+.panel p { margin: 0; line-height: 1.45; }
+.panel .small { font-size: 14px; opacity: .8; }
+.help-list { margin: 0; padding: 0; list-style: none; text-align: left; line-height: 1.4; }
+.help-list li { padding: 9px 0; border-bottom: 1px solid rgba(255, 244, 220, .18); }
+.help-list b { color: #ffc766; }
+#swap { white-space: pre-line; width: 100%; padding: 14px; font-size: 16px; line-height: 1.5; border-radius: 14px;
+  background: #2b3a66; color: #fff4dc; }
+
+/* level map */
+#map { overflow-y: auto; -webkit-overflow-scrolling: touch; background: #0f1830; }
+#map-picture { position: relative; width: max(min(100vw, 520px), 56.25vh); left: 50%; transform: translateX(-50%);
+  aspect-ratio: 756 / 1344; background: url("../assets/images/map.jpg") center / 100% 100% no-repeat; }
+.spot { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; padding: 0; border-radius: 50%;
+  font-size: 18px; color: #2a1c10; background: #ffc766; border: 3px solid #fff4dc; box-shadow: 0 3px 8px rgba(0, 0, 0, .6); }
+.spot.boss { color: #10243a; background: #8fe4ff; }
+.spot.locked { width: 32px; height: 32px; margin: -16px 0 0 -16px; border: 0; box-shadow: none; opacity: .9;
+  background: url("../assets/images/icon-lock.png") center / contain no-repeat; }
+.spot.locked.boss { background-image: url("../assets/images/icon-crystal.png"); filter: grayscale(.6); }
+.spot.now { animation: now 1.2s ease-in-out infinite alternate; }
+@keyframes now { to { box-shadow: 0 0 20px 8px #ffc766; } }
+#map-back { position: fixed; left: 14px; top: calc(12px + env(safe-area-inset-top)); z-index: 1; }
+
+.pill { padding: 11px 18px; font-size: 15px; background: rgba(20, 26, 50, .9); color: #fff4dc; }
+#pause { position: fixed; left: 14px; top: calc(8px + env(safe-area-inset-top)); width: 44px; height: 44px;
+  padding: 0; border-radius: 12px; background: rgba(20, 26, 50, .85); }
+#pause::before { content: ""; display: block; width: 6px; height: 18px; margin: auto;
+  border: solid #fff4dc; border-width: 0 5px; }
+
+/* short screens, such as a phone held sideways */
+@media (max-height: 520px) {
+  #logo { width: 260px; margin-top: 8px; }
+  #title-buttons { gap: 2px; margin-top: 0; }
+  .plank { height: 52px; width: 190px; font-size: 18px; }
+  .plank.main { height: 58px; width: 250px; font-size: 21px; }
+}
+@media (prefers-reduced-motion: reduce) { .spot.now { animation: none; box-shadow: 0 0 20px 8px #ffc766; } }
+/* wide screens: buttons on the left, Pip in view on the right */
+@media (min-aspect-ratio: 1/1) {
+  #title-screen { background-position: center 80%; align-items: flex-start; padding-left: 4vw; }
+  #title-buttons { width: min(88vw, 430px); }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) { #title-buttons { width: 260px; } }

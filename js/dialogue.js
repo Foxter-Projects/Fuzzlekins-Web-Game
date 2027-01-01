@@ -11,7 +11,7 @@ const Dialogue = {
       this.close();
     });
     addEventListener('keydown', e => {
-      if (this.open && !e.repeat && (e.key === ' ' || e.key === 'Enter')) {
+      if (this.open && !Menu.open && !e.repeat && (e.key === ' ' || e.key === 'Enter')) {
         e.preventDefault();
         this.next();
       }

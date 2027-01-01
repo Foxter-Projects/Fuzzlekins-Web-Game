@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Fuzzlekins</title>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/menu.css">
+<link rel="icon" href="assets/images/icon-crystal.png">
 </head>
 <body>
   <canvas id="game" aria-label="Fuzzlekins village"></canvas>
@@ -16,9 +18,8 @@
   <div id="hud" hidden><div id="hearts"></div><div id="foe"></div></div>
   <div id="boss" hidden><span id="boss-name"></span><div id="boss-bar"><div id="boss-fill"></div></div></div>
   <div id="message" hidden></div>
-  <div id="skips"></div>
-  <button id="swap" aria-label="Swap control sides">⇄ Swap</button>
-  <button id="again" hidden>Play level 2</button>
+  <button id="pause" aria-label="Pause"></button>
+  <button id="again" class="plank main" hidden>Play level 2</button>
   <div id="hint">Drag on the left half to walk</div>
   <div id="stick"><div id="knob"></div></div>
   <div id="dialogue" hidden>
@@ -29,10 +30,77 @@
       <small>Tap to continue</small>
     </div>
   </div>
+
+  <!-- Menu screens: js/menu.js shows one at a time -->
+  <div id="title-screen" class="screen">
+    <img id="logo" src="assets/images/logo.png" alt="Fuzzlekins">
+    <div id="title-buttons">
+      <button id="play" class="plank main" disabled>Loading...</button>
+      <button class="plank" data-show="map">Levels</button>
+      <button id="new-game" class="plank" hidden>New Game</button>
+    </div>
+    <p id="menu-note"></p>
+    <div id="corner">
+      <button class="icon help" data-show="help" aria-label="How to play"></button>
+      <button class="icon settings" data-show="settings" aria-label="Settings"></button>
+    </div>
+  </div>
+
+  <div id="map" class="screen" hidden>
+    <button id="map-back" class="pill" data-back>Back</button>
+    <div id="map-picture"></div>
+  </div>
+
+  <div id="paused" class="screen shade" hidden>
+    <div class="panel">
+      <h2>Paused</h2>
+      <button id="resume" class="plank main">Resume</button>
+      <button id="restart" class="plank">Restart</button>
+      <button class="plank" data-show="help">How to Play</button>
+      <button class="plank" data-show="settings">Settings</button>
+      <button id="to-title" class="plank">Main Menu</button>
+    </div>
+  </div>
+
+  <div id="settings" class="screen shade" hidden>
+    <div class="panel">
+      <h2>Settings</h2>
+      <button id="swap"></button>
+      <p class="small">Your progress is saved in this browser.</p>
+      <p class="small">Created by Foxter Projects</p>
+      <button class="plank" data-back>Back</button>
+    </div>
+  </div>
+
+  <div id="help" class="screen shade" hidden>
+    <div class="panel">
+      <h2>How to Play</h2>
+      <ul class="help-list">
+        <li><b>Walk:</b> drag on one half of the screen.</li>
+        <li><b>Spark:</b> tap the button. The white ring shows what you will hit.</li>
+        <li><b>Flash:</b> hold the button until it glows, then let go to stun enemies nearby.</li>
+        <li><b>Orange circles:</b> danger! Step out before they strike.</li>
+        <li><b>Lanterns and mirrors:</b> Spark them to open the path.</li>
+      </ul>
+      <button class="plank" data-back>Back</button>
+    </div>
+  </div>
+
+  <div id="confirm" class="screen shade" hidden>
+    <div class="panel">
+      <h2>New Game?</h2>
+      <p>Your saved progress will be erased and the story starts again.</p>
+      <button id="confirm-yes" class="plank">Start Again</button>
+      <button class="plank main" data-back>Keep Playing</button>
+    </div>
+  </div>
+
   <div id="fade"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="js/world.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/menu.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/dialogue.js"></script>
   <script src="js/enemies.js"></script>

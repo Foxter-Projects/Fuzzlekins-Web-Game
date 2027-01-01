@@ -17,6 +17,7 @@ const Controls = {
       this.swapped = swapped;
       document.body.classList.toggle('swapped', swapped);
       hint.textContent = `Drag on the ${swapped ? 'right' : 'left'} half to walk`;
+      swap.textContent = swapped ? 'Left side: combat\nRight side: walking\n⇄ Tap to swap' : 'Left side: walking\nRight side: combat\n⇄ Tap to swap';
       reset();
     };
 

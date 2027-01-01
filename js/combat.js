@@ -147,7 +147,7 @@ const Combat = {
   },
 
   press() {
-    if (!this.active || Dialogue.open) return;
+    if (!this.active || Dialogue.open || Menu.open) return;
     this.held = 0;
   },
 
