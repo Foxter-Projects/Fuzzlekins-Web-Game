@@ -12,7 +12,7 @@ const World = {
   pools: Scenery.softLight(),
 
   build(scene) {
-    const { box } = Scenery, { ball } = Models, snow = 0xc9d6ec, path = 0x969cae;
+    const { ball } = Models, snow = 0xc9d6ec;
     const block = (x, z, r) => this.obstacles.push({ x, z, r });
     const place = (mesh, x, y, z, parent = scene) => {
       mesh.position.set(x, y, z);
@@ -26,9 +26,7 @@ const World = {
 
     // Ground and roads
     scene.add(Scenery.ground(96, 100, snow, 2.5));
-    const roads = Models.part(6)
-      .add(box(2.2, 0.04, 90, 2, 1, 70), path, { at: [0, 0.02, 0], vary: 0.06 })          // main road
-      .add(new THREE.CylinderGeometry(5, 5, 0.06, 24, 1), path, { at: [0, 0.03, 0], vary: 0.06 });   // plaza
+    const paths = [];                                   // from the tower to each house
 
     // A: crystal tower
     scene.add(Scenery.tower(this.runes));
@@ -50,7 +48,7 @@ const World = {
     const chimneys = [];
     [[-8.5,-8],[8.5,-8],[-11.5,0],[11.5,0],[-8.5,8.5],[8.5,8]].forEach(([x, z], number) => {
       const len = Math.hypot(x, z), angle = Math.atan2(x, z);
-      roads.add(box(1.2, 0.05, len, 1, 1, 8), path, { at: [x / 2, 0.025, z / 2], turn: [0, angle, 0], vary: 0.06 });
+      paths.push([x / len, z / len, len]);
       const { house, smoke } = Scenery.house(number, this.glass);
       house.position.set(x, 0, z);
       house.rotation.y = angle + Math.PI;               // door faces the tower
@@ -74,7 +72,13 @@ const World = {
         this.fires.push(fire);
       }
     });
-    scene.add(roads.mesh(Scenery.stuff));
+    Scenery.gravel(scene, [-12, 12], [-45, 45], (x, z) => Math.max(
+      1.2 - Math.abs(x),                                // main road
+      5 - Math.hypot(x, z),                             // plaza
+      ...paths.map(([a, b, len]) => {
+        const along = x * a + z * b;
+        return along > 0 && along < len ? 0.75 - Math.abs(x * b - z * a) : -9;
+      })));
 
     // One little lamp still burns after the theft: a sign of hope
     scene.add(Scenery.lampPost(-9, 1.5, new THREE.MeshBasicMaterial({ color: 0xffcf6b })));

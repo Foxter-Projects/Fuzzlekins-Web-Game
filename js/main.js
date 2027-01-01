@@ -22,6 +22,7 @@
   Controls.init(canvas);
   Dialogue.init();
   Combat.init();
+  Effects.init();
 
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -319,6 +320,7 @@
         if (!Dialogue.open && !busy && Math.hypot(me.x - piece.position.x, me.z - piece.position.z) < 1.4) {
           Forest.piece = null;
           Forest.scene.remove(piece);
+          Effects.pickUp(piece.position);
           Sound.play('crystal');
           Save.set({ at: 'village' });
           Dialogue.start(story.piece, goHome);
@@ -335,9 +337,13 @@
       again.hidden = false;
     }
 
+    if (!inVillage) Forest.animate(dt, clock.elapsedTime);
+    Effects.update(dt, scene);
+
     target.lerp(me, 1 - Math.pow(0.002, dt));
     camera.position.copy(target).add(offset);
     camera.lookAt(target.x, 0.8, target.z - 1);
+    Effects.moveCamera(camera);
     renderer.render(scene, camera);
 
     // Edge arrow when the Elder is off screen

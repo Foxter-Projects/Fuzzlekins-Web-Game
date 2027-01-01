@@ -1,6 +1,8 @@
 // Houses, trees, fences and other things in the world. Uses the builder in models.js
 const Scenery = {
   stuff: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, color: new THREE.Color(1.36, 1.28, 1.2) }),
+  // its own material, because three.js mixes up copies with and without their own colours
+  pebbleStuff: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.36, 1.28, 1.2) }),
   snow: 0xe2eaf7, wood: 0x96613d, darkWood: 0x6e452c, stone: 0x8f95a8, green: 0x35705c,
 
   box: (w, h, d, a = 1, b = 1, c = 1) => new THREE.BoxGeometry(w, h, d, a, b, c),
@@ -42,6 +44,58 @@ const Scenery = {
       p.setY(i, p.getY(i) + Math.sin(i * 78.2) * grid * 0.25);
     }
     return Models.part(5).add(flat, color, { turn: [-Math.PI / 2, 0, 0], vary }).mesh(this.stuff);
+  },
+
+  // Snowy gravel road: small uneven stones pressed into frozen earth, with snow creeping in from the sides.
+  // inside(x, z) tells how far a spot is from the road's edge: above 0 = on the road
+  gravel(scene, [left, right], [north, south], inside) {
+    const random = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+    const smooth = (x, z) => {                     // soft random patches
+      const a = Math.floor(x), b = Math.floor(z), s = x - a, t = z - b;
+      const u = s * s * (3 - 2 * s), v = t * t * (3 - 2 * t);
+      return (random(a, b) * (1 - u) + random(a + 1, b) * u) * (1 - v) + (random(a, b + 1) * (1 - u) + random(a + 1, b + 1) * u) * v;
+    };
+    const cell = 0.42, points = [], colors = [], stones = [];
+    const earth = new THREE.Color(0x94887d), frost = new THREE.Color(0xc3cad8), paint = new THREE.Color();
+    const corner = (i, j) => [left + (i + random(i, j) * 0.6) * cell, north + (j + random(j, i + 50) * 0.6) * cell];
+    // ragged edge
+    const depth = (x, z) => inside(x, z) + (smooth(x * 1.3, z * 1.3) - 0.5) * 0.7;
+    const face = (a, b, c) => {
+      const x = (a[0] + b[0] + c[0]) / 3, z = (a[1] + b[1] + c[1]) / 3, d = depth(x, z);
+      if (d < 0) return;
+      const edge = Math.max(0, 1 - d / 0.6) * 0.8, drift = Math.max(0, smooth(x * 0.7 + 90, z * 0.7) - 0.66) * 2;
+      paint.copy(earth).multiplyScalar(0.94 + random(x, z) * 0.12).lerp(frost, Math.min(0.85, edge + drift));
+      [a, b, c].forEach(p => { points.push(p[0], 0.045, p[1]); colors.push(paint.r, paint.g, paint.b); });
+    };
+    for (let j = 0; j * cell < south - north; j++) for (let i = 0; i * cell < right - left; i++) {
+      const a = corner(i, j), b = corner(i + 1, j), c = corner(i, j + 1), d = corner(i + 1, j + 1);
+      if (inside(a[0], a[1]) < -1.2) continue;
+      face(a, c, b);
+      face(b, c, d);
+      const on = depth(a[0], a[1]), chance = random(i + 7, j + 3);
+      if (on > -0.1 && chance < (on < 0.3 ? 0.7 : 0.85)) stones.push([a[0], a[1], on < 0.3, random(i, j + 9)]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    scene.add(new THREE.Mesh(geo, this.stuff));
+
+    // the stones are drawn in one go, and low enough to walk over
+    const shape = Models.part(5).add(new THREE.ConeGeometry(1, 1, 6, 1, true), 0xffffff, { at: [0, 0.5, 0], rough: 0.3, vary: 0.06 }).mesh(this.stuff);
+    const pebbles = new THREE.InstancedMesh(shape.geometry, this.pebbleStuff, stones.length), spot = new THREE.Object3D();
+    const shades = [0xb0a69c, 0x857b74, 0xc6beb5, 0x9c8a78, 0xb4b5be];
+    stones.forEach(([x, z, big, r], i) => {
+      const size = (big ? 0.13 : 0.09) + r * 0.09;
+      spot.position.set(x, 0.04, z);
+      spot.rotation.y = r * 20;
+      spot.scale.set(size * 1.25, 0.045 + r * 0.02, size);
+      spot.updateMatrix();
+      pebbles.setMatrixAt(i, spot.matrix);
+      pebbles.setColorAt(i, paint.set(shades[i % 5]));
+    });
+    pebbles.frustumCulled = false;
+    scene.add(pebbles);
   },
 
   // Pine tree with snow on every layer

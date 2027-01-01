@@ -31,13 +31,10 @@ const Forest = {
     const land = Scenery.ground(90, length + 44, 0xc3d1ea, 2.5);
     land.position.z = -length / 2;
     scene.add(land);
-    this.paveRoad(scene, 0x868da4, 8, -length - 12);
-    if (this.room) {
-      const { z, radius } = this.room;
-      const floor = Models.part(7).add(new THREE.CircleGeometry(radius - 1.5, 32), 0x868da4, { turn: [-Math.PI / 2, 0, 0], vary: 0.05 }).mesh(Scenery.stuff);
-      floor.position.set(this.center(z), 0.05, z);
-      scene.add(floor);
-    }
+    Scenery.gravel(scene, this.roadSides(), [-length - 12, 8], (x, z) => {
+      const road = 1.3 - Math.abs(x - this.center(z)) / Math.hypot(1, this.slope(z));
+      return this.room ? Math.max(road, this.room.radius - 1.5 - Math.hypot(x - this.center(this.room.z), z - this.room.z)) : road;
+    });
 
     // walls of trees on both sides, drawn together so phones stay fast
     const wallTrees = [];
@@ -132,8 +129,10 @@ const Forest = {
   ignite(lantern) {
     lantern.lit = true;
     Sound.play('lantern');
-    lantern.glass.material = new THREE.MeshBasicMaterial({ color: 0xffd27a });
-    const glow = new THREE.PointLight(0xffb44a, 1, 9);
+    lantern.glass.material = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.35, depthWrite: false });
+    lantern.flame = Effects.flame(lantern.position.x, 1.8, lantern.position.z);
+    this.scene.add(lantern.flame);
+    const glow = new THREE.PointLight(0xff9a3c, 0.55, 9);
     glow.position.set(lantern.position.x, 2.2, lantern.position.z);
     this.scene.add(glow);
     const lit = this.lanterns.filter(l => l.lit).length;
@@ -148,10 +147,26 @@ const Forest = {
     this.trace();
   },
 
+  beamCore: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  beamGlow: new THREE.MeshBasicMaterial({ color: 0x45bfff, transparent: true, opacity: 0.38, depthWrite: false }),
+
+  // Flames, and sparkles that drift along the beam
+  animate(dt, time) {
+    this.lanterns.forEach(l => { if (l.flame) Effects.burn(l.flame, dt); });
+    if (!this.light) return;
+    this.beamGlow.opacity = 0.36 + Math.sin(time * 3) * 0.07;
+    this.sparkle = (this.sparkle || 0) - dt;
+    if (this.sparkle > 0) return;
+    this.sparkle = 0.09;
+    const s = this.segments[Math.floor(Math.random() * this.segments.length)], t = Math.random() * s.long;
+    Effects.bit(Effects.shards, { x: s.x + s.dx * t, y: 1.1, z: s.z + s.dz * t },
+      { color: Math.random() < 0.5 ? 0xffffff : 0x45bfff, size: 0.075, life: 0.9, spread: 0.16, way: [s.dx, s.dz], push: 0.8, rise: 0.25 });
+  },
+
   // Follow the light from mirror to mirror. North is -z.
   trace() {
     this.beam.remove(...this.beam.children);
-    const material = new THREE.MeshBasicMaterial({ color: 0x9beaff });
+    this.segments = [];                     // straight pieces of light, for the sparkles
     let [x, z] = this.light.source, [dx, dz] = this.light.direction;
     const goal = { position: new THREE.Vector3(this.light.goal[0], 0, this.light.goal[1]) };
     for (let bounce = 0; bounce < 8; bounce++) {
@@ -161,11 +176,15 @@ const Forest = {
         const aside = Math.abs((m.position.x - x) * dz - (m.position.z - z) * dx);
         if (along > 0.1 && aside < 0.1 && along <= 14 && (!next || along < best)) { next = m; best = along; }
       });
-      const line = new THREE.Mesh(new THREE.BoxGeometry(
-        dx ? best : 0.14, 0.14, dz ? best : 0.14), material);
-      line.position.set(x + dx * best / 2, 1.1, z + dz * best / 2);
-      this.beam.add(line);
+      [[0.09, this.beamCore], [0.24, this.beamGlow], [0.44, this.beamGlow]].forEach(([thick, look]) => {
+        const line = new THREE.Mesh(new THREE.BoxGeometry(dx ? best : thick, thick, dz ? best : thick), look);
+        line.position.set(x + dx * best / 2, 1.1, z + dz * best / 2);
+        this.beam.add(line);
+      });
+      this.segments.push({ x, z, dx, dz, long: best });
       if (!next) return;
+      const glint = Effects.glow(next === goal ? 'warm' : 'white', 1.3, this.beam, 1.2);      // where the light lands
+      glint.position.x = next.position.x; glint.position.z = next.position.z;
       if (next === goal) {
         this.receiver.material.color.set(0xffd27a);
         this.unlock();
@@ -210,18 +229,10 @@ const Forest = {
   // Is this spot inside the trees?
   inTrees(x, z) { return Math.abs(x - this.center(z)) > this.width(z) + 1; },
 
-  // A flat ribbon that follows the bends
-  paveRoad(scene, color, from, to) {
-    const points = [], faces = [];
-    for (let z = from, i = 0; z >= to; z -= 0.5, i += 2) {
-      const s = this.slope(z), k = 1.2 / Math.hypot(1, s), x = this.center(z);
-      points.push(x - k, 0.04, z + s * k, x + k, 0.04, z - s * k);
-      if (i) faces.push(i - 2, i - 1, i, i - 1, i + 1, i);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    geo.setIndex(faces);
-    scene.add(Models.part(6).add(geo, color, { vary: 0.05 }).mesh(Scenery.stuff));
+  // How far the gravel reaches to the left and right
+  roadSides() {
+    const xs = this.road.map(p => p[1]), extra = this.room ? this.room.radius : 4;
+    return [Math.min(...xs) - extra, Math.max(...xs) + extra];
   },
 
   lockArena() {
@@ -236,6 +247,7 @@ const Forest = {
     this.piece.position.set(x, 1, z);
     const glow = new THREE.PointLight(0x66d4ff, 1.2, 9);
     this.piece.add(glow);
+    Effects.shine(this.piece);
     this.scene.add(this.piece);
   },
 

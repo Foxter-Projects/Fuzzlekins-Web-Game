@@ -21,12 +21,6 @@ const Combat = {
     this.bossName = document.getElementById('boss-name');
     this.bossFill = document.getElementById('boss-fill');
 
-    this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.85, 1, 32),
-      new THREE.MeshBasicMaterial({ color: 0x9beaff, transparent: true, side: THREE.DoubleSide }));
-    this.ring.rotation.x = -Math.PI / 2;
-    this.ring.visible = false;
-
     // small ring under whatever the next Spark will hit
     this.aimRing = new THREE.Mesh(
       new THREE.RingGeometry(0.7, 0.85, 24),
@@ -48,17 +42,6 @@ const Combat = {
       new THREE.IcosahedronGeometry(1.9, 1),
       new THREE.MeshBasicMaterial({ color: 0xc77dff, transparent: true, opacity: 0.35, wireframe: true }));
 
-    // roots that hold Pip
-    this.roots = new THREE.Group();
-    const rootMat = new THREE.MeshLambertMaterial({ color: 0x9a6a45, flatShading: true });
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2;
-      const r = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1.1, 5), rootMat);
-      r.position.set(Math.sin(a) * 0.65, 0.5, Math.cos(a) * 0.65);
-      r.rotation.set(-Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4);
-      this.roots.add(r);
-    }
-
     this.button.addEventListener('pointerdown', e => {
       e.preventDefault();
       this.button.setPointerCapture(e.pointerId);
@@ -75,9 +58,9 @@ const Combat = {
   start({ scene, area, spawns, onClear, onDown, onKnockout }) {
     this.stop();
     Object.assign(this, { scene, area, spawns, onClear, onDown, onKnockout, active: true });
-    scene.add(this.ring, this.aimRing, this.roots, this.slamRing, this.slamEdge, this.shield);
+    scene.add(this.aimRing, this.slamRing, this.slamEdge, this.shield);
     this.slamRing.visible = this.slamEdge.visible = this.shield.visible = false;
-    this.roots.visible = this.aimRing.visible = false;
+    this.aimRing.visible = false;
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
@@ -114,7 +97,7 @@ const Combat = {
     this.foes = [];
     this.bolts = [];
     this.shots = [];
-    this.ring.visible = this.aimRing.visible = this.roots.visible = false;
+    this.aimRing.visible = false;
     this.slamRing.visible = this.slamEdge.visible = this.shield.visible = false;
     this.bossBar.hidden = true;
     this.hud.hidden = true;
@@ -186,8 +169,7 @@ const Combat = {
       dir.set(t.x - pip.position.x, 0, t.z - pip.position.z).normalize();
       pip.rotation.y = Math.atan2(dir.x, dir.z);
     }
-    const bolt = new THREE.Mesh(new THREE.OctahedronGeometry(0.22),
-      new THREE.MeshBasicMaterial({ color: 0xbff4ff }));
+    const bolt = Effects.projectile('crystal', dir.x, dir.z);
     bolt.position.set(pip.position.x, 1, pip.position.z);
     this.scene.add(bolt);
     this.bolts.push({ mesh: bolt, dir, life: 0.8 });
@@ -197,10 +179,8 @@ const Combat = {
     this.flashReady = this.flashWait;
     Sound.play('flash');
     Player.castTime = 0.4;
-    this.ringTime = 0.35;
     const p = Player.model.position;
-    this.ring.position.set(p.x, 0.2, p.z);
-    this.ring.visible = true;
+    Effects.flash(p.x, p.z, this.flashRadius);
     [...this.foes].forEach(f => {
       if (!this.active || f.shielded) return;
       const e = f.model.position;
@@ -222,6 +202,7 @@ const Combat = {
     if (f.stats.caster) this.callHelpers(f);
     Sound.play(f.hp > 0 ? 'hit' : 'poof');
     if (f.hp <= 0) {
+      Effects.vanish(f);
       this.scene.remove(f.model);
       this.foes.splice(this.foes.indexOf(f), 1);
     }
@@ -264,6 +245,7 @@ const Combat = {
       if (f.windup <= 0) {
         f.rest = 1.5;
         Sound.play('slam');
+        Effects.slam(f.model.position.x, f.model.position.z, reach);
         if (d < reach && this.safe <= 0) this.hurt();
       }
     } else if (d < 2.6 && f.rest <= 0) { f.windup = 1.2; Sound.play('warn'); }
@@ -356,8 +338,7 @@ const Combat = {
 
   shoot(f, x, z) {
     Sound.play('throw');
-    const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 6),
-      new THREE.MeshBasicMaterial({ color: 0xffa45c }));
+    const mesh = Effects.projectile(f.stats.caster ? 'thorn' : 'cone', x, z);
     mesh.position.set(f.model.position.x, 1, f.model.position.z);
     this.scene.add(mesh);
     this.shots.push({ mesh, x, z, life: 1.8 });
@@ -371,12 +352,13 @@ const Combat = {
       at.x += s.x * 7 * dt;
       at.z += s.z * 7 * dt;
       s.life -= dt;
-      s.mesh.rotation.x += dt * 10;
+      Effects.fly(s.mesh, dt);
       const blocked = (this.area.inTrees && this.area.inTrees(at.x, at.z)) ||
         this.area.obstacles.some(o => Math.hypot(at.x - o.x, at.z - o.z) < o.r);
       const hit = Math.hypot(at.x - p.x, at.z - p.z) < 0.6;
       if (blocked || hit || s.life <= 0) {
         this.scene.remove(s.mesh);
+        if (blocked || hit) Effects.land(s.mesh, true);
         shots.splice(i, 1);
         if (hit && !blocked && this.safe <= 0) this.hurt();
       }
@@ -385,10 +367,7 @@ const Combat = {
 
   addTrap(x, z) {
     Sound.play('warn');
-    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 16),
-      new THREE.MeshBasicMaterial({ color: 0xff9a4d, side: THREE.DoubleSide }));
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.1, z);
+    const mesh = Effects.trap(x, z);
     this.scene.add(mesh);
     this.traps.push({ mesh, time: 1.1 });    // warning time before the roots grab
   },
@@ -396,18 +375,17 @@ const Combat = {
   moveTraps(dt) {
     const p = Player.model.position;
     this.rooted -= dt;
-    this.roots.visible = this.rooted > 0;
-    this.roots.position.set(p.x, 0, p.z);
     for (let i = this.traps.length - 1; i >= 0; i--) {
       const t = this.traps[i];
       t.time -= dt;
-      t.mesh.rotation.z += dt * 4;
+      Effects.growTrap(t.mesh, 1 - t.time / 1.1);
       if (t.time > 0) continue;
       if (Math.hypot(p.x - t.mesh.position.x, p.z - t.mesh.position.z) < 1.3 && this.rooted < -2) {
         this.rooted = 1.5;
         Sound.play('roots');
         this.say('Roots grabbed Pip!');
-      }
+        Effects.sprout(p.x, p.z, 1.5);
+      } else Effects.sprout(t.mesh.position.x, t.mesh.position.z, 0.7);
       this.scene.remove(t.mesh);
       this.traps.splice(i, 1);
     }
@@ -447,6 +425,7 @@ const Combat = {
     if (boss && !this.foes.some(f => f.helper)) {
       boss.shielded = false;
       Sound.play('shatter');
+      Effects.shieldBreak(boss.model.position);
     }
     this.shield.visible = !!(boss && boss.shielded);
     if (this.shield.visible) {
@@ -463,25 +442,20 @@ const Combat = {
     for (let i = this.bolts.length - 1; i >= 0 && this.active; i--) {
       const b = this.bolts[i], at = b.mesh.position;
       at.addScaledVector(b.dir, 14 * dt);
+      Effects.fly(b.mesh, dt);
       b.life -= dt;
       const near = (v, size = 1) => Math.hypot(at.x - v.x, at.z - v.z) < 0.7 * Math.max(1, size);
       const foe = this.foes.find(f => near(f.model.position, f.stats.size));
       const target = this.targets().find(t => near(t.position));
       if (foe || target || b.life <= 0) {
         this.scene.remove(b.mesh);
+        Effects.land(b.mesh, !!(foe || target));
         this.bolts.splice(i, 1);
         if (foe) this.damage(foe, 1);
         else if (target) this.area.hit(target);
       }
     }
 
-    if (this.ring.visible) {
-      this.ringTime -= dt;
-      const t = 1 - Math.max(0, this.ringTime) / 0.35;
-      this.ring.scale.setScalar(t * this.flashRadius);
-      this.ring.material.opacity = 1 - t;
-      if (this.ringTime <= 0) this.ring.visible = false;
-    }
     if (this.active) Player.model.visible = this.safe <= 0 || Math.floor(this.safe * 10) % 2 === 0;
   }
 };

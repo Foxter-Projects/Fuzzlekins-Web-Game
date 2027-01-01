@@ -1,0 +1,369 @@
+// Projectiles, sparkles, smoke and shockwaves. Blue = Pip, purple = enemies, orange = danger.
+// Nothing here changes damage or timing: combat.js and forest.js decide what happens.
+const Effects = {
+  limit: 160,         // most pieces of each kind at once, so phones stay fast
+  live: [],           // things that animate for a moment: shockwaves, roots, fading eyes
+  shake: 0,
+  calm: matchMedia('(prefers-reduced-motion: reduce)').matches,      // no screen shake for players who turned motion off
+
+  init() {
+    const color = new THREE.Color(1, 1, 1);
+    const pool = (shape, look) => {                    // many small pieces, drawn in one go
+      const mesh = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial(look), this.limit);
+      mesh.frustumCulled = false;
+      mesh.setColorAt(0, color);
+      mesh.count = 0;
+      return { mesh, bits: [] };
+    };
+    this.shards = pool(new THREE.OctahedronGeometry(1), {});
+    this.smoke = pool(new THREE.IcosahedronGeometry(1, 0), { transparent: true, opacity: 0.72, depthWrite: false });
+    this.spot = new THREE.Object3D();
+    this.paint = color;
+
+    // soft round glow and star-shaped rays
+    const picture = draw => {
+      const c = document.createElement('canvas'), d = c.getContext('2d');
+      c.width = c.height = 128;
+      d.translate(64, 64);
+      draw(d);
+      return new THREE.CanvasTexture(c);
+    };
+    const fade = (d, strong) => {
+      const g = d.createRadialGradient(0, 0, 0, 0, 0, 62);
+      g.addColorStop(0, `rgba(255, 255, 255, ${strong})`);
+      g.addColorStop(0.45, `rgba(255, 255, 255, ${strong * 0.45})`);
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      return g;
+    };
+    const round = picture(d => { d.fillStyle = fade(d, 0.95); d.fillRect(-64, -64, 128, 128); });
+    const rays = picture(d => {
+      d.fillStyle = fade(d, 0.9);
+      for (let i = 0; i < 10; i++) {
+        d.rotate(Math.PI / 5);
+        d.beginPath();
+        d.moveTo(0, 0); d.lineTo(-9, i % 2 ? -62 : -44); d.lineTo(9, i % 2 ? -62 : -44);
+        d.fill();
+      }
+    });
+    const glow = (map, tint) => new THREE.SpriteMaterial({ map, color: tint, transparent: true, depthWrite: false, fog: false });
+    this.glows = { blue: glow(round, 0x35b8ff), purple: glow(round, 0xa63dff), orange: glow(round, 0xff8a2a), warm: glow(round, 0xffb03a), white: glow(round, 0xffffff) };
+    this.rays = glow(rays, 0x9fe6ff);
+    this.disc = new THREE.MeshBasicMaterial({ map: round, color: 0x58c8ff, transparent: true, depthWrite: false, fog: false });
+    this.band = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    this.ringShape = new THREE.RingGeometry(0.82, 1, 40);
+    this.discShape = new THREE.PlaneGeometry(2, 2);
+    this.build();
+  },
+
+  // ---------- shapes ----------
+
+  build() {
+    const { spike } = Models;
+    const crystal = Models.part(3)
+      .add(new THREE.OctahedronGeometry(0.2), 0x7fdcff, { size: [0.8, 0.8, 1.9], vary: 0.25 })
+      .add(new THREE.OctahedronGeometry(0.11), 0xffffff, { size: [0.9, 0.9, 2.2], vary: 0 }).mesh(Models.bright);
+
+    const cone = Models.part(5).add(Models.ball(0.2, 1), 0x6b3a22, { size: [1, 1.35, 1] });
+    [[-0.2, 0.14], [-0.08, 0.21], [0.05, 0.2], [0.17, 0.14], [0.27, 0.05]].forEach(([y, r], row) => {
+      for (let i = 0; i < 6; i++) {                     // rows of pinecone scales
+        const a = (i + row * 0.5) / 6 * Math.PI * 2;
+        cone.add(new THREE.OctahedronGeometry(0.085), (i + row) % 2 ? 0xc4713f : 0xe0935a,
+          { at: [Math.sin(a) * r, y, Math.cos(a) * r], turn: [Math.cos(a) * 0.9, 0, -Math.sin(a) * 0.9], size: [1, 1.5, 0.8], vary: 0.14 });
+      }
+    });
+
+    const thorn = Models.part(7)
+      .add(spike(0.13, 0.85), 0x3a2150, { at: [0, 0, 0.12], turn: [Math.PI / 2, 0, 0], vary: 0.3 })
+      .add(spike(0.06, 0.3), 0x5d3480, { at: [0.1, 0, -0.1], turn: [Math.PI / 2, 0.7, 0] })
+      .add(spike(0.06, 0.3), 0x5d3480, { at: [-0.1, 0, -0.1], turn: [Math.PI / 2, -0.7, 0] });
+    this.shapes = { crystal, cone: cone.mesh(Models.bright), thorn: thorn.mesh(Models.bright) };
+
+    // curling roots that burst out of the ground
+    const roots = Models.part(9);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2, at = (r, y, turn = 0) => [Math.sin(a + turn) * r, y, Math.cos(a + turn) * r];
+      Villains.chain(roots, i % 2 ? 0x8a6248 : 0xa0704c, [at(0.95, -0.1), at(0.9, 0.4, 0.1), at(0.7, 0.85 + i % 3 * 0.12, 0.25), at(0.42, 1 + i % 3 * 0.12, 0.45), at(0.4, 0.8, 0.75)], 0.13, 0.03, { vary: 0.14 });
+    }
+    this.shapes.roots = roots.mesh();
+
+    // jagged cracks in the ground
+    const points = [];
+    for (let i = 0; i < 7; i++) {
+      let a = i / 7 * Math.PI * 2, r = 0.08, wide = 0.09;
+      for (let step = 0; step < 4; step++) {
+        const b = a + (step % 2 ? -0.28 : 0.28) * (i % 2 ? 1 : -1), far = r + 0.24, thin = step === 3 ? 0 : wide * 0.7;
+        const at = (angle, radius, side) => [Math.sin(angle) * radius + Math.cos(angle) * side, 0, Math.cos(angle) * radius - Math.sin(angle) * side];
+        points.push(...at(a, r, -wide), ...at(a, r, wide), ...at(b, far, thin), ...at(a, r, -wide), ...at(b, far, thin), ...at(b, far, -thin));
+        a = b; r = far; wide = thin;
+      }
+    }
+    const cracks = new THREE.BufferGeometry();
+    cracks.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    this.shapes.cracks = new THREE.Mesh(cracks, new THREE.MeshBasicMaterial({ color: 0x2a1a20, side: THREE.DoubleSide }));
+    this.shapes.ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.3, 32), new THREE.MeshBasicMaterial({ color: 0xff8a3d, side: THREE.DoubleSide }));
+    this.shapes.ring.rotation.x = -Math.PI / 2;
+  },
+
+  glow(name, size, parent, y = 0) {
+    const g = new THREE.Sprite(this.glows[name] || name);
+    g.scale.set(size, size, 1);
+    g.position.y = y;
+    if (parent) parent.add(g);
+    return g;
+  },
+
+  // A flying spark, pinecone or thorn, pointing along x, z
+  projectile(kind, x, z) {
+    const group = new THREE.Group(), body = this.shapes[kind].clone();
+    group.rotation.y = Math.atan2(x, z);
+    if (kind === 'cone') body.scale.setScalar(1.35);
+    group.add(body);
+    this.glow({ crystal: 'blue', cone: 'orange', thorn: 'purple' }[kind], { crystal: 1.25, cone: 1.5, thorn: 1.3 }[kind], group);
+    group.userData = { kind, body, wait: 0 };
+    return group;
+  },
+
+  // Spin it and leave a trail
+  fly(mesh, dt) {
+    const d = mesh.userData, p = mesh.position;
+    if (d.kind === 'cone') d.body.rotation.x += dt * 11;
+    else d.body.rotation.z += dt * 14;
+    if ((d.wait -= dt) > 0) return;
+    d.wait = 0.03;
+    if (d.kind === 'crystal') this.bit(this.shards, p, { color: Math.random() < 0.3 ? 0xffffff : 0x4cc8ff, size: 0.085, life: 0.28, spread: 0.1, push: 0.3 });
+    else if (d.kind === 'thorn') this.bit(this.smoke, p, { color: 0x6b3f94, size: 0.1, life: 0.4, spread: 0.06, push: 0.2, rise: 0.4, grow: 0.5 });
+  },
+
+  // A projectile ends: burst if it hit something, or fizzle out
+  land(mesh, hit) {
+    const p = mesh.position, kind = mesh.userData.kind;
+    if (kind === 'crystal') {
+      this.burst(p, hit ? 10 : 3, { color: [0x4cc8ff, 0x9beaff, 0xffffff], size: 0.11, push: hit ? 4 : 1.5, life: 0.35, fall: 6 });
+      if (hit) this.pop('blue', p, 1.8, 0.18);
+    } else if (kind === 'cone') this.burst(p, 9, { color: [0xc4713f, 0xe0935a, 0x7a452a], size: 0.12, push: 3, lift: 2, life: 0.5, fall: 10 });
+    else {
+      this.burst(p, 4, { color: [0x3a2150, 0x7d4aa8], size: 0.1, push: 2.5, life: 0.35, fall: 6 });
+      this.burst(p, 4, { from: this.smoke, color: [0x6b3f94], size: 0.18, push: 1, life: 0.4 });
+    }
+  },
+
+  // ---------- small pieces ----------
+
+  bit(pool, at, { color, size, life, spread = 0, push = 0, lift = 0, rise = 0, fall = 0, grow = 0, way }) {
+    if (pool.bits.length >= this.limit) pool.bits.shift();
+    const r = () => Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, fast = push * (0.5 + Math.random() * 0.5);
+    pool.bits.push({
+      x: at.x + r() * spread, y: at.y + r() * spread, z: at.z + r() * spread,
+      vx: way ? way[0] * push : Math.sin(a) * fast, vz: way ? way[1] * push : Math.cos(a) * fast,
+      vy: rise || lift * (0.5 + Math.random() * 0.5) + r() * push * 0.3,
+      color, size: size * (1 + Math.random() * 0.8), life, max: life, fall, grow, turn: Math.random() * 6
+    });
+  },
+
+  burst(at, count, { from = this.shards, color, ...rest }) {
+    for (let i = 0; i < count; i++) this.bit(from, at, { ...rest, color: color[i % color.length] });
+  },
+
+  moveBits({ mesh, bits }, dt) {
+    for (let i = bits.length - 1; i >= 0; i--) if ((bits[i].life -= dt) <= 0) bits.splice(i, 1);
+    bits.forEach((b, i) => {
+      b.vy -= b.fall * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      if (b.y < 0.1 && b.fall) { b.y = 0.1; b.vy *= -0.35; b.vx *= 0.6; b.vz *= 0.6; }      // small bounce
+      const t = b.life / b.max, size = b.size * (b.grow ? (1 + (1 - t) * b.grow) * Math.min(1, t * 2.5) : Math.min(1, t * 1.8));
+      this.spot.position.set(b.x, b.y, b.z);
+      this.spot.rotation.set(b.turn + b.life * 7, b.turn, 0);
+      this.spot.scale.setScalar(size);
+      this.spot.updateMatrix();
+      mesh.setMatrixAt(i, this.spot.matrix);
+      mesh.setColorAt(i, this.paint.set(b.color));
+    });
+    mesh.count = bits.length;
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+  },
+
+  // ---------- bigger moments ----------
+
+  // move(progress from 0 to 1) runs every frame until the time is over
+  add(object, time, move) {
+    this.scene.add(object);
+    this.live.push({ object, time, max: time, move });
+    move(0);
+  },
+
+  pop(name, at, size, time) {
+    const g = this.glow(name, size);
+    g.position.copy(at);
+    this.add(g, time, t => g.scale.setScalar(size * (0.5 + t * 0.5) * (1 - t * t) + 0.001));
+  },
+
+  // A ring that spreads over the ground up to this radius
+  wave(x, z, radius, color, time) {
+    const look = this.band.clone(), ring = new THREE.Mesh(this.ringShape, look);
+    look.color.set(color);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.16, z);
+    this.add(ring, time, t => {
+      ring.scale.setScalar(Math.max(0.01, radius * (1 - (1 - t) * (1 - t))));
+      look.opacity = 0.95 * (1 - t * t);
+    });
+  },
+
+  flash(x, z, radius) {
+    const look = this.disc.clone(), light = new THREE.Mesh(this.discShape, look);
+    light.rotation.x = -Math.PI / 2;
+    light.position.set(x, 0.14, z);
+    this.add(light, 0.5, t => {
+      light.scale.setScalar(Math.max(0.01, radius * 1.15 * Math.min(1, t * 2.4)));
+      look.opacity = 1 - t;
+    });
+    this.wave(x, z, radius, 0xffffff, 0.35);
+    this.wave(x, z, radius * 0.8, 0x35b8ff, 0.45);
+    this.pop('white', { x, y: 1, z }, 3, 0.25);
+    for (let i = 0; i < 26; i++) {                      // crystal sparkles float up
+      const a = i * 2.4, r = Math.sqrt((i + 1) / 26) * radius * 0.95;
+      this.bit(this.shards, { x: x + Math.sin(a) * r, y: 0.3, z: z + Math.cos(a) * r },
+        { color: i % 3 ? 0x4cc8ff : 0xffffff, size: 0.09, life: 0.6 + Math.random() * 0.5, rise: 1.2 + Math.random() * 1.4, spread: 0.1 });
+    }
+  },
+
+  slam(x, z, radius) {
+    this.wave(x, z, radius, 0xffffff, 0.35);
+    for (let i = 0; i < 18; i++) {                      // snow and gravel fly outwards
+      const a = i / 18 * Math.PI * 2, way = [Math.sin(a), Math.cos(a)], at = { x: x + way[0], y: 0.25, z: z + way[1] };
+      this.bit(this.smoke, at, { color: i % 3 ? 0xf2f6ff : 0xb9b0a8, size: 0.26, life: 0.55, way, push: 3.6, rise: 0.7, grow: 0.8 });
+      this.bit(this.shards, at, { color: i % 2 ? 0x857b74 : 0xc6beb5, size: 0.12, life: 0.6, way, push: 3 + Math.random() * 2, rise: 3 + Math.random() * 2, fall: 13 });
+    }
+    this.shake = 0.3;
+  },
+
+  // Orange warning ring with cracks that spread until the roots come out
+  trap(x, z) {
+    const group = new THREE.Group(), ring = this.shapes.ring.clone(), cracks = this.shapes.cracks.clone();
+    group.position.set(x, 0.1, z);
+    cracks.position.y = 0.02;
+    cracks.rotation.y = x + z;
+    group.add(ring, cracks);
+    group.userData = { ring, cracks };
+    return group;
+  },
+  growTrap(mesh, t) {
+    const { ring, cracks } = mesh.userData;
+    ring.scale.setScalar(1 + Math.sin(t * 22) * 0.03);
+    cracks.scale.setScalar(Math.max(0.01, 1.15 * Math.min(1, t * 1.15)));
+  },
+
+  // Roots burst out, stay for this long, then sink back
+  sprout(x, z, time) {
+    const roots = this.shapes.roots.clone();
+    roots.position.set(x, 0, z);
+    this.add(roots, time, t => {
+      const s = t * time, up = Math.min(1, s / 0.14), down = Math.min(1, (time - s) / 0.25);
+      roots.scale.set(0.85 + up * 0.15, Math.max(0.01, up * down * (1 + Math.sin(s * 16) * 0.05)), 0.85 + up * 0.15);
+      roots.rotation.y = s * 0.25;
+    });
+    this.burst({ x, y: 0.2, z }, 10, { color: [0x6f5544, 0xa0907f, 0xdfe7f5], size: 0.11, push: 2.2, lift: 4, life: 0.55, fall: 12 });
+  },
+
+  // A beaten enemy turns into purple smoke. The eyes fade last.
+  vanish(f) {
+    const p = f.model.position, size = f.stats.size, way = f.model.rotation.y, low = f.type === 'hulk';
+    const eyes = new THREE.Vector3();
+    f.limbs[low ? 'torso' : 'head'].getWorldPosition(eyes);
+    const big = f.stats.boss ? 2 : 1;
+    for (let i = 0; i < 12 * big; i++) {
+      this.bit(this.smoke, { x: p.x, y: 0.7 * size, z: p.z }, { color: [0x7a4cb0, 0xa06be0, 0x5b3a80][i % 3], size: 0.27 * size,
+        life: 0.45 + Math.random() * 0.35, spread: 0.4 * size, push: 1.5, rise: 0.5 + Math.random(), grow: 0.6 });
+    }
+    this.burst({ x: p.x, y: 0.8 * size, z: p.z }, 6 * big, { color: [0xc77dff, 0xe9c8ff], size: 0.09, push: 3, lift: 2, life: 0.5, fall: 5 });
+    const pair = new THREE.Group(), y = low ? 0.76 : 0.28, out = low ? 0.7 : 0.5;
+    [-1, 1].forEach(s => {
+      const eye = new THREE.Mesh(this.eyeShape || (this.eyeShape = Models.ball(0.13, 1)), this.eyeLook || (this.eyeLook = new THREE.MeshBasicMaterial({ color: 0xd488ff })));
+      eye.position.set(0.19 * s, 0, 0);
+      eye.scale.set(1.3, 0.8, 0.6);
+      eye.add(this.glow('purple', 0.6));
+      pair.add(eye);
+    });
+    pair.position.set(eyes.x + Math.sin(way) * out * size, eyes.y + y * size, eyes.z + Math.cos(way) * out * size);
+    pair.rotation.y = way;
+    this.add(pair, 1.05, t => {
+      pair.position.y += 0.004;
+      pair.scale.set(size, size * Math.max(0.01, t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4), size);       // they close slowly
+    });
+  },
+
+  shieldBreak(at) {
+    this.burst({ x: at.x, y: 1.5, z: at.z }, 24, { color: [0xc77dff, 0xe9c8ff, 0x8f4fd0], size: 0.14, push: 5, lift: 3, life: 0.6, fall: 8 });
+  },
+
+  // ---------- world ----------
+
+  // Flame inside a lantern
+  flame(x, y, z) {
+    const flame = new THREE.Group();
+    flame.add(Models.part(4).add(new THREE.ConeGeometry(0.17, 0.5, 5), 0xff8a2a, { at: [0, 0.08, 0], vary: 0.12 })
+      .add(new THREE.ConeGeometry(0.1, 0.32, 5), 0xffe79a, { at: [0, 0.02, 0.08], vary: 0.04 }).mesh(Models.bright));
+    this.glow('warm', 2, flame);
+    flame.position.set(x, y, z);
+    flame.userData = { time: 0, wait: 0 };
+    return flame;
+  },
+  burn(flame, dt) {
+    const d = flame.userData;
+    d.time += dt;
+    const jump = d.time < 0.35 ? Math.sin(d.time / 0.35 * Math.PI) * 0.9 : 0;             // leaps up when lit
+    flame.scale.set(1 + jump * 0.3, Math.min(1, d.time / 0.12) + jump + Math.sin(d.time * 13) * 0.08, 1 + jump * 0.3);
+    if ((d.wait -= dt) > 0) return;
+    d.wait = d.time < 0.5 ? 0.05 : 0.45;
+    this.bit(this.shards, flame.position, { color: Math.random() < 0.5 ? 0xff9a3a : 0xffd27a, size: 0.055, life: 1.1, spread: 0.18, push: 0.35, rise: 1.1 });
+  },
+
+  // Rays behind the crystal piece
+  shine(piece) {
+    const rays = new THREE.Sprite(this.rays);
+    rays.scale.set(3.6, 3.6 / 1.6, 1);                   // the piece itself is stretched
+    piece.add(rays);
+    this.glow('blue', 1.9, piece);
+  },
+  pickUp(at) {
+    this.wave(at.x, at.z, 2.6, 0x35b8ff, 0.7);
+    this.pop('white', at, 4, 0.4);
+    for (let i = 0; i < 32; i++) {                       // circle of sparkles
+      const a = i / 16 * Math.PI, way = [Math.sin(a), Math.cos(a)];
+      this.bit(this.shards, { x: at.x + way[0] * 0.6, y: 0.5, z: at.z + way[1] * 0.6 },
+        { color: [0x4cc8ff, 0x9beaff, 0xffffff][i % 3], size: 0.12, life: 1 + Math.random() * 0.6, way, push: i < 16 ? 1.3 : 0.5, rise: i < 16 ? 0.7 : 1.8 });
+    }
+  },
+
+  // ---------- every frame ----------
+
+  update(dt, scene) {
+    if (scene !== this.scene) {                          // new area: start clean
+      this.live.forEach(l => l.object.parent && l.object.parent.remove(l.object));
+      this.live = [];
+      this.shards.bits = [];
+      this.smoke.bits = [];
+      this.shake = 0;
+      this.scene = scene;
+      scene.add(this.shards.mesh, this.smoke.mesh);
+    }
+    this.moveBits(this.shards, dt);
+    this.moveBits(this.smoke, dt);
+    this.rays.rotation += dt * 0.5;
+    this.shake = Math.max(0, this.shake - dt);
+    this.live = this.live.filter(l => {
+      l.time -= dt;
+      if (l.time > 0) { l.move(1 - l.time / l.max); return true; }
+      scene.remove(l.object);
+      return false;
+    });
+  },
+
+  // Small screen shake after a slam
+  moveCamera(camera) {
+    if (!this.shake || this.calm) return;
+    const much = this.shake / 0.3 * 0.16;
+    camera.position.x += Math.sin(this.shake * 90) * much;
+    camera.position.y += Math.cos(this.shake * 75) * much;
+  }
+};
