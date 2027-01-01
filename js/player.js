@@ -31,6 +31,7 @@ const Player = {
     model.rotation.y = Math.PI;          // facing the village
     scene.add(model);
     this.model = model;
+    this.area = World;                   // village or forest
     this.walk = 0;
   },
   giveWand() {
@@ -51,16 +52,11 @@ const Player = {
       this.model.rotation.y = Math.atan2(move.x, move.z);
       this.walk += dt * 12;
     }
-    World.obstacles.forEach(o => {       // slide around solid things
+    this.area.obstacles.forEach(o => {       // slide around solid things
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + this.radius;
       if (d < min && d > 0) { p.x = o.x + dx / d * min; p.z = o.z + dz / d * min; }
     });
-    const d = Math.hypot(p.x, p.z);
-    const onExit = World.northOpen && p.z < -12 && Math.abs(p.x) < 1.6;
-    if (onExit) {                         // the road out through the north gate
-      p.x = Math.max(-1, Math.min(1, p.x));
-      p.z = Math.max(-19, p.z);
-    } else if (d > World.limit) { p.x *= World.limit / d; p.z *= World.limit / d; }
+    this.area.clamp(p, true);
     p.y = amount > 0.05 ? Math.abs(Math.sin(this.walk)) * 0.15 : 0;
   }
 };

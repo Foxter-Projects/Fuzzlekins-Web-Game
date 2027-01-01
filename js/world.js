@@ -125,6 +125,14 @@ const World = {
       add(box(0.3, 0.4, 0.3), lamp, 1.7, 2.6, z + 0.5);
     });
   },
+  clamp(p, isPip) {
+    const onExit = isPip && this.northOpen && p.z < -12 && Math.abs(p.x) < 1.6;
+    const d = Math.hypot(p.x, p.z);
+    if (onExit) {                         // the road out through the north gate
+      p.x = Math.max(-1, Math.min(1, p.x));
+      p.z = Math.max(-19, p.z);
+    } else if (d > this.limit) { p.x *= this.limit / d; p.z *= this.limit / d; }
+  },
   openNorthGate() {
     this.northOpen = true;
     this.doors.visible = false;
