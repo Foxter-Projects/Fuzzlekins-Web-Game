@@ -33,6 +33,8 @@
   resize();
 
   Save.load();
+  Sound.init();
+  Sound.music('calm');
   Menu.show('title-screen');
   if (new URLSearchParams(location.search).has('test')) Save.data.reached = Menu.lastLevel;   // ?test opens every level
 
@@ -60,11 +62,14 @@
   }
 
   function villageFight() {
+    Sound.music('boss');
     Combat.start({
       scene: village, area: World,
       spawns: [['shadowfelon', 0, -10]],
       onClear: () => {
         World.openNorthGate();
+        Sound.play('open');
+        Sound.music('calm');
         Save.set({ at: 1, reached: Math.max(1, Save.data.reached) });
         setQuest('Leave through the north gate');
         Dialogue.start(story.victory);
@@ -86,6 +91,7 @@
         carrying = false;
         World.marker.visible = false;
         World.setPieces(1);
+        Sound.play('win');
         Save.set({ pieces: 1, carrying: false });
         setQuest('Chapter 1 complete! 1 of 5 pieces found');
         Dialogue.start(story.restored, offerMap);
@@ -103,6 +109,7 @@
   // Level 4: Stump Hulk first, then Snag
   function startBoss(stage, intro) {
     checkpoint = stage;
+    Sound.music('boss');
     Forest.lockArena();
     const type = stage === 1 ? 'hulk' : 'snag';
     setQuest(stage === 1 ? 'Defeat Stump Hulk' : 'Defeat Snag');
@@ -118,6 +125,8 @@
       const at = foe.model.position;
       Combat.stop();
       Forest.dropPiece(at.x, at.z);
+      Sound.play('win');
+      Sound.music('forest');
       setQuest('Pick up the crystal piece');
       Dialogue.start(story.snagDown);
     }
@@ -132,6 +141,7 @@
     const level = levels[number];
     current = number;
     el('title').textContent = level.name;
+    if (!level.arena || !checkpoint) Sound.music('forest');
     const count = (lit, all) => setQuest(lit === all
       ? 'The path is open. Keep going!'
       : level.beam ? 'Spark the mirrors to guide the light'
@@ -196,6 +206,7 @@
       Player.model.rotation.y = 0;
       target.copy(Player.model.position);
       World.closeNorthGate();
+      Sound.music('calm');
       World.putOutFires();
       World.setPieces(Save.data.pieces);
       carrying = !Save.data.pieces;
@@ -306,6 +317,7 @@
         if (!Dialogue.open && !busy && Math.hypot(me.x - piece.position.x, me.z - piece.position.z) < 1.4) {
           Forest.piece = null;
           Forest.scene.remove(piece);
+          Sound.play('crystal');
           Save.set({ at: 'village' });
           Dialogue.start(story.piece, goHome);
         }
@@ -313,6 +325,7 @@
     } else if (!complete && !busy && me.z < Forest.goal - 2) {
       complete = true;
       Combat.stop();
+      Sound.play('win');
       const more = levels[current + 1];
       if (more) Save.set({ at: current + 1, reached: Math.max(current + 1, Save.data.reached) });
       setQuest(`Level ${current} complete!` + (more ? '' : ` Level ${current + 1} comes next.`));

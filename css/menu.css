@@ -69,3 +69,11 @@
   #title-buttons { width: min(88vw, 430px); }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) { #title-buttons { width: 260px; } }
+
+/* music and sound switches */
+#audio { display: flex; gap: 12px; width: 100%; }
+#audio button { flex: 1; padding: 84px 6px 12px; font-size: 16px; border-radius: 14px; color: #fff4dc;
+  background: #2b3a66 center 12px / 66px no-repeat; }
+#toggle-music { background-image: url("../assets/images/icon-music.png") !important; }
+#toggle-sound { background-image: url("../assets/images/icon-sound.png") !important; }
+#audio button.off { filter: grayscale(1); opacity: .6; }

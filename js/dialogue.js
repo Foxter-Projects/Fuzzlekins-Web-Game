@@ -25,6 +25,7 @@ const Dialogue = {
   show() {
     const l = this.lines[this.index];
     this.who.textContent = l.who;
+    Sound.talk(l.who);
     this.line.textContent = l.text;
   },
   next() {

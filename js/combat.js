@@ -178,6 +178,7 @@ const Combat = {
   spark() {
     if (this.cooldown > 0) return;
     this.cooldown = 0.4;
+    Sound.play('spark');
     const pip = Player.model, t = this.aim();
     const dir = new THREE.Vector3(Math.sin(pip.rotation.y), 0, Math.cos(pip.rotation.y));
     if (t) {
@@ -193,6 +194,7 @@ const Combat = {
 
   flash() {
     this.flashReady = this.flashWait;
+    Sound.play('flash');
     this.ringTime = 0.35;
     const p = Player.model.position;
     this.ring.position.set(p.x, 0.2, p.z);
@@ -211,10 +213,11 @@ const Combat = {
   },
 
   damage(f, amount) {
-    if (f.shielded) return;
+    if (f.shielded) { Sound.play('blocked'); return; }
     f.hp -= amount;
     f.awake = true;
     if (f.stats.caster) this.callHelpers(f);
+    Sound.play(f.hp > 0 ? 'hit' : 'poof');
     if (f.hp <= 0) {
       this.scene.remove(f.model);
       this.foes.splice(this.foes.indexOf(f), 1);
@@ -236,6 +239,7 @@ const Combat = {
     f.hp = limit;
     f.calls++;
     f.shielded = true;
+    Sound.play('shield');
     f.windup = 0;
     const p = f.model.position;
     [-2, 2].forEach(x => { this.spawn('thornling', p.x + x, p.z + 1).helper = true; });
@@ -256,9 +260,10 @@ const Combat = {
       f.model.scale.setScalar(f.stats.size * (1 + t * 0.2));
       if (f.windup <= 0) {
         f.rest = 1.5;
+        Sound.play('slam');
         if (d < reach && this.safe <= 0) this.hurt();
       }
-    } else if (d < 2.6 && f.rest <= 0) f.windup = 1.2;
+    } else if (d < 2.6 && f.rest <= 0) { f.windup = 1.2; Sound.play('warn'); }
     else if (d > 1.9) step(1);
   },
 
@@ -347,6 +352,7 @@ const Combat = {
   },
 
   shoot(f, x, z) {
+    Sound.play('throw');
     const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 6),
       new THREE.MeshBasicMaterial({ color: 0xffa45c }));
     mesh.position.set(f.model.position.x, 1, f.model.position.z);
@@ -375,6 +381,7 @@ const Combat = {
   },
 
   addTrap(x, z) {
+    Sound.play('warn');
     const mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 16),
       new THREE.MeshBasicMaterial({ color: 0xff9a4d, side: THREE.DoubleSide }));
     mesh.rotation.x = -Math.PI / 2;
@@ -395,6 +402,7 @@ const Combat = {
       if (t.time > 0) continue;
       if (Math.hypot(p.x - t.mesh.position.x, p.z - t.mesh.position.z) < 1.3 && this.rooted < -2) {
         this.rooted = 1.5;
+        Sound.play('roots');
         this.say('Roots grabbed Pip!');
       }
       this.scene.remove(t.mesh);
@@ -404,6 +412,7 @@ const Combat = {
 
   hurt() {
     this.health--;
+    Sound.play(this.health > 0 ? 'hurt' : 'knockout');
     this.safe = 1.2;
     this.drawHud();
     if (this.health <= 0) {
@@ -419,6 +428,7 @@ const Combat = {
     this.cooldown -= dt; this.flashReady -= dt; this.safe -= dt;
     if (this.held !== null) this.held += dt;
     const ready = this.held >= this.holdTime && this.flashReady <= 0;
+    if (ready && !this.button.classList.contains('charged')) Sound.play('ready');
     this.button.classList.toggle('charged', ready);
     this.button.textContent = ready ? 'Flash!' : 'Spark';
     this.button.style.opacity = this.flashReady > 0 ? 0.75 : 1;
@@ -430,7 +440,10 @@ const Combat = {
       this.move(f, dt);
     }
     const boss = this.foes.find(f => f.shielded);
-    if (boss && !this.foes.some(f => f.helper)) boss.shielded = false;
+    if (boss && !this.foes.some(f => f.helper)) {
+      boss.shielded = false;
+      Sound.play('shatter');
+    }
     this.shield.visible = !!(boss && boss.shielded);
     if (this.shield.visible) {
       this.shield.position.copy(boss.model.position).setY(1.5);

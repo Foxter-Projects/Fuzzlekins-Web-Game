@@ -149,6 +149,7 @@ const Forest = {
 
   ignite(lantern) {
     lantern.lit = true;
+    Sound.play('lantern');
     lantern.glass.material = new THREE.MeshBasicMaterial({ color: 0xffd27a });
     const glow = new THREE.PointLight(0xffb44a, 1, 9);
     glow.position.set(lantern.position.x, 2.2, lantern.position.z);
@@ -159,6 +160,7 @@ const Forest = {
   },
 
   turn(mirror) {
+    Sound.play('mirror');
     mirror.tilt = mirror.tilt === '/' ? '\\' : '/';
     mirror.panel.rotation.y = mirror.tilt === '/' ? Math.PI / 4 : -Math.PI / 4;
     this.trace();
@@ -194,6 +196,7 @@ const Forest = {
   },
 
   unlock() {
+    Sound.play('open');
     this.open = true;
     this.wall.visible = false;
   },
