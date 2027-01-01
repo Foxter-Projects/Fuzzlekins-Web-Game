@@ -8,6 +8,8 @@ const Combat = {
   foes: [],
   bolts: [],
   shots: [],          // pinecones fired by enemies
+  traps: [],          // root traps on the ground
+  rooted: -9,         // seconds Pip is stuck for
 
   init() {
     this.button = document.getElementById('attack');
@@ -21,6 +23,23 @@ const Combat = {
       new THREE.MeshBasicMaterial({ color: 0x9beaff, transparent: true, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
+
+    // small ring under whatever the next Spark will hit
+    this.aimRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.7, 0.85, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+    this.aimRing.rotation.x = -Math.PI / 2;
+
+    // roots that hold Pip
+    this.roots = new THREE.Group();
+    const rootMat = new THREE.MeshLambertMaterial({ color: 0x9a6a45, flatShading: true });
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2;
+      const r = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1.1, 5), rootMat);
+      r.position.set(Math.sin(a) * 0.65, 0.5, Math.cos(a) * 0.65);
+      r.rotation.set(-Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4);
+      this.roots.add(r);
+    }
 
     this.button.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -38,7 +57,8 @@ const Combat = {
   start({ scene, area, spawns, onClear, onKnockout }) {
     this.stop();
     Object.assign(this, { scene, area, spawns, onClear, onKnockout, active: true });
-    scene.add(this.ring);
+    scene.add(this.ring, this.aimRing, this.roots);
+    this.roots.visible = this.aimRing.visible = false;
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
@@ -54,10 +74,13 @@ const Combat = {
     this.foes.forEach(f => this.scene.remove(f.model));
     this.bolts.forEach(b => this.scene.remove(b.mesh));
     this.shots.forEach(s => this.scene.remove(s.mesh));
+    this.traps.forEach(t => this.scene.remove(t.mesh));
+    this.traps = [];
+    this.rooted = -9;
     this.foes = [];
     this.bolts = [];
     this.shots = [];
-    this.ring.visible = false;
+    this.ring.visible = this.aimRing.visible = this.roots.visible = false;
     this.hud.hidden = true;
     this.button.hidden = true;
     this.message.hidden = true;
@@ -94,14 +117,19 @@ const Combat = {
     else this.spark();
   },
 
-  // Closest enemy first, then the closest unlit lantern
+  // Closest enemy first, then the closest lantern or mirror
   aim() {
     const p = Player.model.position;
     const nearest = (list, range) => list
       .filter(v => p.distanceTo(v) < range)
       .sort((a, b) => p.distanceTo(a) - p.distanceTo(b))[0];
     return nearest(this.foes.map(f => f.model.position), 9) ||
-      nearest((this.area.lanterns || []).filter(l => !l.lit).map(l => l.position), 8);
+      nearest(this.targets().map(t => t.position), 8);
+  },
+
+  // things a Spark can switch: lanterns and mirrors
+  targets() {
+    return this.area.targets ? this.area.targets() : [];
   },
 
   spark() {
@@ -160,6 +188,11 @@ const Combat = {
     f.model.rotation.y = Math.atan2(dx, dz);
     f.model.scale.setScalar(f.stats.size);
     f.rest -= dt;
+    f.trapWait = (f.trapWait === undefined ? 2 : f.trapWait) - dt;
+    if (f.stats.trapper && f.stun <= 0 && d < 8 && f.trapWait <= 0) {
+      f.trapWait = 5;
+      this.addTrap(p.x, p.z);
+    }
     if (f.stun > 0) {
       f.stun -= dt;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
@@ -230,6 +263,34 @@ const Combat = {
     }
   },
 
+  addTrap(x, z) {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.3, 16),
+      new THREE.MeshBasicMaterial({ color: 0xff9a4d, side: THREE.DoubleSide }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.1, z);
+    this.scene.add(mesh);
+    this.traps.push({ mesh, time: 1.1 });    // warning time before the roots grab
+  },
+
+  moveTraps(dt) {
+    const p = Player.model.position;
+    this.rooted -= dt;
+    this.roots.visible = this.rooted > 0;
+    this.roots.position.set(p.x, 0, p.z);
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const t = this.traps[i];
+      t.time -= dt;
+      t.mesh.rotation.z += dt * 4;
+      if (t.time > 0) continue;
+      if (Math.hypot(p.x - t.mesh.position.x, p.z - t.mesh.position.z) < 1.3 && this.rooted < -2) {
+        this.rooted = 1.5;
+        this.say('Roots grabbed Pip!');
+      }
+      this.scene.remove(t.mesh);
+      this.traps.splice(i, 1);
+    }
+  },
+
   hurt() {
     this.health--;
     this.safe = 1.2;
@@ -253,6 +314,11 @@ const Combat = {
 
     this.foes.forEach(f => this.move(f, dt));
     this.moveShots(dt);
+    this.moveTraps(dt);
+    if (!this.active) return;
+    const aimed = this.aim();
+    this.aimRing.visible = !!aimed;
+    if (aimed) this.aimRing.position.set(aimed.x, 0.12, aimed.z);
 
     for (let i = this.bolts.length - 1; i >= 0 && this.active; i--) {
       const b = this.bolts[i], at = b.mesh.position;
@@ -260,12 +326,12 @@ const Combat = {
       b.life -= dt;
       const near = v => Math.hypot(at.x - v.x, at.z - v.z) < 0.7;
       const foe = this.foes.find(f => near(f.model.position));
-      const lantern = (this.area.lanterns || []).find(l => !l.lit && near(l.position));
-      if (foe || lantern || b.life <= 0) {
+      const target = this.targets().find(t => near(t.position));
+      if (foe || target || b.life <= 0) {
         this.scene.remove(b.mesh);
         this.bolts.splice(i, 1);
         if (foe) this.damage(foe, 1);
-        else if (lantern) this.area.light(lantern);
+        else if (target) this.area.hit(target);
       }
     }
 

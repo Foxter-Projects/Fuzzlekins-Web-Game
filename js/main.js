@@ -2,7 +2,7 @@
 (async () => {
   const el = id => document.getElementById(id);
   const canvas = el('game'), quest = el('quest'), talk = el('talk'), arrow = el('arrow'),
-        skipButton = el('to-forest'), again = el('again'), fadeBox = el('fade');
+        skips = el('skips'), again = el('again'), fadeBox = el('fade');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 
@@ -82,6 +82,7 @@
     current = number;
     const count = (lit, all) => setQuest(lit === all
       ? 'The path is open. Keep going!'
+      : level.beam ? 'Spark the mirrors to guide the light'
       : `Spark the lanterns: ${lit} / ${all}`);
     Forest.build(level, count);
     scene = Forest.scene;
@@ -93,7 +94,7 @@
     complete = false;
     again.hidden = true;
     el('hint').hidden = true;
-    count(0, level.lanterns.length);
+    count(0, level.beam ? 1 : level.lanterns.length);
     Combat.start({
       scene, area: Forest,
       spawns: level.enemies,
@@ -104,8 +105,7 @@
   // Fade to black, change area, fade back in
   function goTo(number) {
     busy = true;
-    skipButton.hidden = true;
-    el('to-two').hidden = true;
+    skips.hidden = true;
     again.hidden = true;
     fadeBox.textContent = levels[number].name;
     fadeBox.classList.add('show');
@@ -122,8 +122,13 @@
   addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'e' && !talk.hidden && !Dialogue.open) talkToElder();
   });
-  skipButton.addEventListener('click', () => goTo(1));
-  el('to-two').addEventListener('click', () => goTo(2));
+  // test buttons: jump straight to a level (removed once saving arrives)
+  Object.keys(levels).forEach(n => {
+    const b = document.createElement('button');
+    b.textContent = 'Level ' + n;
+    b.addEventListener('click', () => goTo(Number(n)));
+    skips.appendChild(b);
+  });
   // after a level: play the next one, or replay the last one
   again.addEventListener('click', () => goTo(levels[current + 1] ? current + 1 : current));
 
@@ -135,7 +140,7 @@
     const me = Player.model.position, elder = World.elder.position;
     const inVillage = scene === village;
     const frozen = busy || complete || Dialogue.open;
-    Player.update(dt, frozen ? { x: 0, z: 0 } : Controls.read());
+    Player.update(dt, frozen || Combat.rooted > 0 ? { x: 0, z: 0 } : Controls.read());
     if (!busy) Combat.update(dt);
 
     talk.hidden = !inVillage || frozen || Combat.active || me.distanceTo(elder) > 2.4;

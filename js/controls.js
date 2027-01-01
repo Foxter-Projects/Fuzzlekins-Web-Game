@@ -1,17 +1,44 @@
-// Floating joystick (touch or mouse) plus arrow keys / WASD
+// Joystick on one half of the screen (touch or mouse), plus arrow keys / WASD
 const Controls = {
-  x: 0, z: 0, keys: {},
+  x: 0, z: 0, keys: {}, swapped: false,
   init(area) {
     const stick = document.getElementById('stick'), knob = document.getElementById('knob');
-    const hint = document.getElementById('hint');
+    const hint = document.getElementById('hint'), swap = document.getElementById('swap');
     let id = null, startX = 0, startY = 0;
-    const reset = () => { id = null; this.x = this.z = 0; stick.hidden = true; knob.style.transform = ''; };
+
+    const reset = () => {                 // joystick goes back to its resting place
+      id = null;
+      this.x = this.z = 0;
+      stick.classList.add('idle');
+      stick.style.left = stick.style.top = stick.style.bottom = '';
+      knob.style.transform = '';
+    };
+    const setSides = swapped => {
+      this.swapped = swapped;
+      document.body.classList.toggle('swapped', swapped);
+      hint.textContent = `Drag on the ${swapped ? 'right' : 'left'} half to walk`;
+      reset();
+    };
+
+    let saved = false;
+    try { saved = localStorage.getItem('fuzzlekins-swapped') === 'yes'; } catch (err) { /* private mode */ }
+    setSides(saved);
+    swap.addEventListener('click', () => {
+      setSides(!this.swapped);
+      swap.blur();
+      try { localStorage.setItem('fuzzlekins-swapped', this.swapped ? 'yes' : 'no'); } catch (err) { /* private mode */ }
+    });
+
     area.addEventListener('pointerdown', e => {
-      if (id !== null) return;
+      const onRight = e.clientX > innerWidth / 2;
+      if (id !== null || onRight !== this.swapped) return;   // other half is for combat
       id = e.pointerId; startX = e.clientX; startY = e.clientY;
       area.setPointerCapture(id);
-      stick.style.left = startX + 'px'; stick.style.top = startY + 'px';
-      stick.hidden = false; hint.hidden = true;
+      stick.style.left = startX + 'px';
+      stick.style.top = startY - 55 + 'px';
+      stick.style.bottom = 'auto';
+      stick.classList.remove('idle');
+      hint.hidden = true;
     });
     area.addEventListener('pointermove', e => {
       if (e.pointerId !== id) return;
@@ -21,8 +48,9 @@ const Controls = {
       this.x = dx / max; this.z = dy / max;
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
     });
-    area.addEventListener('pointerup', reset);
-    area.addEventListener('pointercancel', reset);
+    const end = e => { if (e.pointerId === id) reset(); };
+    area.addEventListener('pointerup', end);
+    area.addEventListener('pointercancel', end);
     addEventListener('keydown', e => { this.keys[e.key.toLowerCase()] = true; hint.hidden = true; });
     addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
     addEventListener('blur', () => { this.keys = {}; reset(); });

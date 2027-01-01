@@ -55,6 +55,31 @@ const Forest = {
       this.obstacles.push({ x, z, r: 0.4 });
     });
 
+    this.mirrors = [];
+    this.beam = new THREE.Group();
+    scene.add(this.beam);
+    this.light = level.beam || null;
+    if (this.light) {
+      const { source, goal, mirrors } = this.light;
+      const post = ([x, z], color) => {
+        add(new THREE.CylinderGeometry(0.35, 0.45, 0.7, 6), wood, x, 0.35, z);
+        const gem = add(new THREE.OctahedronGeometry(0.4), new THREE.MeshBasicMaterial({ color }), x, 1.2, z);
+        this.obstacles.push({ x, z, r: 0.5 });
+        return gem;
+      };
+      post(source, 0x9beaff);                   // where the light starts
+      this.receiver = post(goal, 0x55607a);     // where it must arrive
+      const glass = mat(0xcfefff, 0x35708a);
+      mirrors.forEach(([x, z, tilt]) => {
+        add(new THREE.CylinderGeometry(0.1, 0.14, 0.7, 5), wood, x, 0.35, z);
+        const panel = add(new THREE.BoxGeometry(1.4, 0.8, 0.15), glass, x, 1.1, z);
+        const mirror = { position: new THREE.Vector3(x, 0, z), panel, tilt };
+        panel.rotation.y = tilt === '/' ? Math.PI / 4 : -Math.PI / 4;
+        this.mirrors.push(mirror);
+        this.obstacles.push({ x, z, r: 0.5 });
+      });
+    }
+
     // thorn wall that blocks the exit
     this.wall = new THREE.Group();
     scene.add(this.wall);
@@ -63,21 +88,69 @@ const Forest = {
         .rotation.z = x % 1.6 ? 0.25 : -0.25;
     }
     this.scene = scene;
+    if (this.light) this.trace();
     return this;
   },
 
-  light(lantern) {
+  targets() {
+    const unlit = this.lanterns.filter(l => !l.lit);
+    return this.light && !this.open ? unlit.concat(this.mirrors) : unlit;
+  },
+
+  hit(target) {
+    if (target.tilt) this.turn(target);
+    else this.ignite(target);
+  },
+
+  ignite(lantern) {
     lantern.lit = true;
     lantern.glass.material = new THREE.MeshBasicMaterial({ color: 0xffd27a });
     const glow = new THREE.PointLight(0xffb44a, 1, 9);
     glow.position.set(lantern.position.x, 2.2, lantern.position.z);
     this.scene.add(glow);
     const lit = this.lanterns.filter(l => l.lit).length;
-    if (lit === this.lanterns.length) {
-      this.open = true;
-      this.wall.visible = false;
-    }
+    if (lit === this.lanterns.length) this.unlock();
     this.onProgress(lit, this.lanterns.length);
+  },
+
+  turn(mirror) {
+    mirror.tilt = mirror.tilt === '/' ? '\\' : '/';
+    mirror.panel.rotation.y = mirror.tilt === '/' ? Math.PI / 4 : -Math.PI / 4;
+    this.trace();
+  },
+
+  // Follow the light from mirror to mirror. North is -z.
+  trace() {
+    this.beam.remove(...this.beam.children);
+    const material = new THREE.MeshBasicMaterial({ color: 0x9beaff });
+    let [x, z] = this.light.source, [dx, dz] = this.light.direction;
+    const goal = { position: new THREE.Vector3(this.light.goal[0], 0, this.light.goal[1]) };
+    for (let bounce = 0; bounce < 8; bounce++) {
+      let next = null, best = 6;
+      this.mirrors.concat(goal).forEach(m => {
+        const along = (m.position.x - x) * dx + (m.position.z - z) * dz;
+        const aside = Math.abs((m.position.x - x) * dz - (m.position.z - z) * dx);
+        if (along > 0.1 && aside < 0.1 && along <= 14 && (!next || along < best)) { next = m; best = along; }
+      });
+      const line = new THREE.Mesh(new THREE.BoxGeometry(
+        dx ? best : 0.14, 0.14, dz ? best : 0.14), material);
+      line.position.set(x + dx * best / 2, 1.1, z + dz * best / 2);
+      this.beam.add(line);
+      if (!next) return;
+      if (next === goal) {
+        this.receiver.material.color.set(0xffd27a);
+        this.unlock();
+        this.onProgress(1, 1);
+        return;
+      }
+      x = next.position.x; z = next.position.z;
+      [dx, dz] = next.tilt === '/' ? [-dz, -dx] : [dz, dx];
+    }
+  },
+
+  unlock() {
+    this.open = true;
+    this.wall.visible = false;
   },
 
   clamp(p) {

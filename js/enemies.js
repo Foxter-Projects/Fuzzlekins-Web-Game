@@ -3,7 +3,8 @@ const Enemies = {
   types: {
     shadowfelon: { name: 'Shadowfelon', hp: 6, speed: 2.4, size: 1,    color: 0x35294a },
     thornling:   { name: 'Thornling',   hp: 2, speed: 3.0, size: 0.75, color: 0x4a3a5e, spikes: true },
-    slinger:     { name: 'Cone Slinger', hp: 3, speed: 1.8, size: 0.85, color: 0x453261, shooter: true }
+    slinger:     { name: 'Cone Slinger', hp: 3, speed: 1.8, size: 0.85, color: 0x453261, shooter: true },
+    creeper:     { name: 'Root Creeper', hp: 3, speed: 1.6, size: 0.9, color: 0x554066, trapper: true }
   },
 
   create(type, x, z) {
@@ -34,6 +35,11 @@ const Enemies = {
       add(new THREE.ConeGeometry(0.68, 0.35, 7), cone, 0, 1.65, 0);
       [-1, 1].forEach(s => add(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 5), cone,
         0.18 * s, 1.0, 0.65).rotation.z = -0.4 * s);                        // slingshot
+    } else if (stats.trapper) {                  // low body with curling roots
+      model.children.forEach(c => { c.position.y *= 0.65; });
+      const root = new THREE.MeshLambertMaterial({ color: 0x9a6a45, flatShading: true });
+      [-1, 1].forEach(s => [-0.35, 0.35].forEach(z =>
+        add(new THREE.CylinderGeometry(0.05, 0.14, 1, 5), root, 0.7 * s, 0.3, z).rotation.z = 1.1 * s));
     } else {
       const cloak = new THREE.MeshLambertMaterial({ color: 0x6b2f78, flatShading: true });
       add(new THREE.ConeGeometry(0.55, 0.35, 7), cloak, 0, 0.9, 0);
