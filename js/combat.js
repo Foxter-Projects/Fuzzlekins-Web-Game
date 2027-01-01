@@ -17,6 +17,9 @@ const Combat = {
     this.hearts = document.getElementById('hearts');
     this.foe = document.getElementById('foe');
     this.message = document.getElementById('message');
+    this.bossBar = document.getElementById('boss');
+    this.bossName = document.getElementById('boss-name');
+    this.bossFill = document.getElementById('boss-fill');
 
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(0.85, 1, 32),
@@ -29,6 +32,21 @@ const Combat = {
       new THREE.RingGeometry(0.7, 0.85, 24),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
     this.aimRing.rotation.x = -Math.PI / 2;
+
+    // fills up under Stump Hulk before he slams the ground
+    this.slamRing = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff9a4d, transparent: true, opacity: 0.45 }));
+    this.slamRing.rotation.x = -Math.PI / 2;
+    this.slamEdge = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1, 40),
+      new THREE.MeshBasicMaterial({ color: 0xff9a4d }));
+    this.slamEdge.rotation.x = -Math.PI / 2;
+
+    // protects Snag while his helpers are alive
+    this.shield = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.9, 1),
+      new THREE.MeshBasicMaterial({ color: 0xc77dff, transparent: true, opacity: 0.35, wireframe: true }));
 
     // roots that hold Pip
     this.roots = new THREE.Group();
@@ -54,10 +72,11 @@ const Combat = {
   },
 
   // spawns: [[type, x, z], ...]
-  start({ scene, area, spawns, onClear, onKnockout }) {
+  start({ scene, area, spawns, onClear, onDown, onKnockout }) {
     this.stop();
-    Object.assign(this, { scene, area, spawns, onClear, onKnockout, active: true });
-    scene.add(this.ring, this.aimRing, this.roots);
+    Object.assign(this, { scene, area, spawns, onClear, onDown, onKnockout, active: true });
+    scene.add(this.ring, this.aimRing, this.roots, this.slamRing, this.slamEdge, this.shield);
+    this.slamRing.visible = this.slamEdge.visible = this.shield.visible = false;
     this.roots.visible = this.aimRing.visible = false;
     this.hud.hidden = false;
     this.button.hidden = false;
@@ -65,6 +84,21 @@ const Combat = {
     this.safe = 1; this.cooldown = 0; this.flashReady = 0; this.held = null;
     this.foes = spawns.map(([type, x, z]) => Enemies.create(type, x, z));
     this.foes.forEach(f => scene.add(f.model));
+    this.drawHud();
+  },
+
+  // Adds an enemy in the middle of a fight
+  spawn(type, x, z) {
+    const f = Enemies.create(type, x, z);
+    f.awake = true;
+    this.foes.push(f);
+    this.scene.add(f.model);
+    this.drawHud();
+    return f;
+  },
+
+  heal() {
+    this.health = this.maxHearts;
     this.drawHud();
   },
 
@@ -81,6 +115,8 @@ const Combat = {
     this.bolts = [];
     this.shots = [];
     this.ring.visible = this.aimRing.visible = this.roots.visible = false;
+    this.slamRing.visible = this.slamEdge.visible = this.shield.visible = false;
+    this.bossBar.hidden = true;
     this.hud.hidden = true;
     this.button.hidden = true;
     this.message.hidden = true;
@@ -89,8 +125,15 @@ const Combat = {
 
   drawHud() {
     this.hearts.textContent = '♥'.repeat(this.health) + '♡'.repeat(this.maxHearts - this.health);
+    const boss = this.foes.find(f => f.stats.boss);
+    this.bossBar.hidden = !boss;
+    if (boss) {
+      this.bossName.textContent = boss.stats.name;
+      this.bossFill.style.width = Math.max(0, boss.hp) / boss.stats.hp * 100 + '%';
+    }
     const first = this.foes[0];
     if (!first) this.foe.textContent = 'All clear';
+    else if (boss) this.foe.textContent = this.foes.length > 1 ? 'Helpers: ' + (this.foes.length - 1) : '';
     else if (this.foes.length === 1) {
       const hp = Math.max(0, first.hp);
       this.foe.textContent = first.stats.name + ' ' + '●'.repeat(hp) + '○'.repeat(first.stats.hp - hp);
@@ -123,7 +166,7 @@ const Combat = {
     const nearest = (list, range) => list
       .filter(v => p.distanceTo(v) < range)
       .sort((a, b) => p.distanceTo(a) - p.distanceTo(b))[0];
-    return nearest(this.foes.map(f => f.model.position), 9) ||
+    return nearest(this.foes.filter(f => !f.shielded).map(f => f.model.position), 9) ||
       nearest(this.targets().map(t => t.position), 8);
   },
 
@@ -155,29 +198,87 @@ const Combat = {
     this.ring.position.set(p.x, 0.2, p.z);
     this.ring.visible = true;
     [...this.foes].forEach(f => {
+      if (!this.active || f.shielded) return;
       const e = f.model.position;
       const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
       if (d < this.flashRadius) {
-        f.stun = 2; f.windup = 0;
-        e.x += dx / d * 1.5; e.z += dz / d * 1.5;
+        const push = f.stats.boss ? 0.4 : 1.5;        // bosses shake it off sooner
+        f.stun = f.stats.boss ? 1 : 2; f.windup = 0;
+        e.x += dx / d * push; e.z += dz / d * push;
         this.damage(f, 1);
       }
     });
   },
 
   damage(f, amount) {
+    if (f.shielded) return;
     f.hp -= amount;
     f.awake = true;
+    if (f.stats.caster) this.callHelpers(f);
     if (f.hp <= 0) {
       this.scene.remove(f.model);
       this.foes.splice(this.foes.indexOf(f), 1);
     }
     this.drawHud();
+    if (f.hp <= 0 && this.onDown) this.onDown(f);
     if (!this.foes.length && this.onClear) {
       const done = this.onClear;
       this.stop();
       done();
     }
+  },
+
+  // Snag hides behind a shield at 2/3 and 1/3 health until his Thornlings are beaten
+  callHelpers(f) {
+    f.calls = f.calls || 0;
+    const limit = f.stats.hp * (2 - f.calls) / 3;
+    if (f.calls > 1 || f.hp > limit) return;
+    f.hp = limit;
+    f.calls++;
+    f.shielded = true;
+    f.windup = 0;
+    const p = f.model.position;
+    [-2, 2].forEach(x => { this.spawn('thornling', p.x + x, p.z + 1).helper = true; });
+    this.say('Beat the Thornlings to break his shield!');
+  },
+
+  // Stump Hulk: walks up, then slams the ground
+  slam(f, d, step, dt) {
+    const reach = 3;
+    if (f.windup > 0) {
+      f.windup -= dt;
+      const at = f.model.position, t = 1 - Math.max(0, f.windup) / 1.2;
+      this.slamEdge.position.set(at.x, 0.11, at.z);
+      this.slamRing.position.set(at.x, 0.1, at.z);
+      this.slamEdge.scale.setScalar(reach);
+      this.slamRing.scale.setScalar(Math.max(0.01, t * reach));
+      this.slamRing.visible = this.slamEdge.visible = true;
+      f.model.scale.setScalar(f.stats.size * (1 + t * 0.2));
+      if (f.windup <= 0) {
+        f.rest = 1.5;
+        if (d < reach && this.safe <= 0) this.hurt();
+      }
+    } else if (d < 2.6 && f.rest <= 0) f.windup = 1.2;
+    else if (d > 1.9) step(1);
+  },
+
+  // Snag: keeps away, then takes turns throwing thorns and setting root traps
+  cast(f, d, step, dt) {
+    const angry = f.calls > 0;
+    if (f.windup > 0) {
+      f.windup -= dt;
+      f.model.scale.setScalar(f.stats.size * 1.2);
+      if (f.windup > 0) return;
+      f.rest = angry ? 1.1 : 1.5;
+      f.turn = (f.turn || 0) + 1;
+      const p = Player.model.position, e = f.model.position;
+      if (f.turn % 2) {
+        const base = Math.atan2(p.x - e.x, p.z - e.z), side = angry ? 2 : 1;
+        for (let i = -side; i <= side; i++) this.shoot(f, Math.sin(base + i * 0.35), Math.cos(base + i * 0.35));
+      } else this.addTrap(p.x, p.z);
+    } else if (f.rest <= 0) f.windup = 0.6;
+    else if (d > 7) step(1);
+    else if (d < 4.5) step(-1);
   },
 
   move(f, dt) {
@@ -196,6 +297,14 @@ const Combat = {
     if (f.stun > 0) {
       f.stun -= dt;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
+    } else if (f.stats.slammer || f.stats.caster) {
+      f.model.rotation.z = 0;
+      const step = way => {
+        e.x += dx / (d || 1) * f.stats.speed * way * dt;
+        e.z += dz / (d || 1) * f.stats.speed * way * dt;
+      };
+      if (f.stats.slammer) this.slam(f, d, step, dt);
+      else this.cast(f, d, step, dt);
     } else if (f.stats.shooter) {
       f.model.rotation.z = 0;
       if (f.windup > 0) {                  // grows before it shoots
@@ -247,8 +356,9 @@ const Combat = {
 
   moveShots(dt) {
     const p = Player.model.position;
-    for (let i = this.shots.length - 1; i >= 0 && this.active; i--) {
-      const s = this.shots[i], at = s.mesh.position;
+    const shots = this.shots;
+    for (let i = shots.length - 1; i >= 0 && this.shots === shots; i--) {   // stops if the level restarts
+      const s = shots[i], at = s.mesh.position;
       at.x += s.x * 7 * dt;
       at.z += s.z * 7 * dt;
       s.life -= dt;
@@ -257,7 +367,7 @@ const Combat = {
       const hit = Math.hypot(at.x - p.x, at.z - p.z) < 0.6;
       if (blocked || hit || s.life <= 0) {
         this.scene.remove(s.mesh);
-        this.shots.splice(i, 1);
+        shots.splice(i, 1);
         if (hit && !blocked && this.safe <= 0) this.hurt();
       }
     }
@@ -312,7 +422,19 @@ const Combat = {
     this.button.textContent = ready ? 'Flash!' : 'Spark';
     this.button.style.opacity = this.flashReady > 0 ? 0.75 : 1;
 
-    this.foes.forEach(f => this.move(f, dt));
+    this.slamRing.visible = this.slamEdge.visible = false;
+    const list = this.foes;
+    for (const f of list.slice()) {
+      if (this.foes !== list) return;         // the level restarted
+      this.move(f, dt);
+    }
+    const boss = this.foes.find(f => f.shielded);
+    if (boss && !this.foes.some(f => f.helper)) boss.shielded = false;
+    this.shield.visible = !!(boss && boss.shielded);
+    if (this.shield.visible) {
+      this.shield.position.copy(boss.model.position).setY(1.5);
+      this.shield.rotation.y += dt;
+    }
     this.moveShots(dt);
     this.moveTraps(dt);
     if (!this.active) return;
@@ -324,8 +446,8 @@ const Combat = {
       const b = this.bolts[i], at = b.mesh.position;
       at.addScaledVector(b.dir, 14 * dt);
       b.life -= dt;
-      const near = v => Math.hypot(at.x - v.x, at.z - v.z) < 0.7;
-      const foe = this.foes.find(f => near(f.model.position));
+      const near = (v, size = 1) => Math.hypot(at.x - v.x, at.z - v.z) < 0.7 * Math.max(1, size);
+      const foe = this.foes.find(f => near(f.model.position, f.stats.size));
       const target = this.targets().find(t => near(t.position));
       if (foe || target || b.life <= 0) {
         this.scene.remove(b.mesh);

@@ -84,5 +84,27 @@
       ["thornling", -3, -34],
       ["creeper", 0, -52]
     ]
+  },
+  "4": {
+    "name": "Level 4: Snag's Clearing",
+    "length": 46,
+    "lanterns": [],
+    "arena": {
+      "z": -34,
+      "radius": 9
+    },
+    "trees": [
+      [3.2, -8],
+      [-3.4, -14],
+      [3.6, -20],
+      [-5.5, -30],
+      [5.5, -30],
+      [-5.5, -38.5],
+      [5.5, -38.5]
+    ],
+    "enemies": [
+      ["thornling", -2, -13],
+      ["thornling", 2, -19]
+    ]
   }
 }

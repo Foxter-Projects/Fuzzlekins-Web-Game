@@ -37,6 +37,15 @@ const World = {
     const glow = new THREE.PointLight(0x66d4ff, 0, 12);
     glow.position.set(0, 5, 0);
     scene.add(glow);
+    this.glow = glow;
+    this.pieces = [];                                   // recovered pieces, hidden at first
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * Math.PI * 2;
+      const piece = add(new THREE.OctahedronGeometry(0.42), crystal, Math.sin(a) * 0.65, 4.2, Math.cos(a) * 0.65);
+      piece.scale.y = 1.7;
+      piece.visible = false;
+      this.pieces.push(piece);
+    }
     block(0, 0, 1.7);
 
     // H: six houses with their paths
@@ -57,8 +66,8 @@ const World = {
       if ((x === -11.5 && z === 0) || (x === 8.5 && z === 8)) {     // small fires
         const flame = add(cone(0.45, 1.1, 5), mat(0xffa13d, 0xdd4a10), 0.4, 3.1, 0.3, house);
         const light = new THREE.PointLight(0xff7a2a, 0.8, 7);
-        light.position.set(0.4, 3.4, 0.3);
-        house.add(light);
+        light.position.set(0, 0.3, 0);
+        flame.add(light);
         this.fires.push(flame);
       }
     });
@@ -132,6 +141,18 @@ const World = {
       p.x = Math.max(-1, Math.min(1, p.x));
       p.z = Math.max(-19, p.z);
     } else if (d > this.limit) { p.x *= this.limit / d; p.z *= this.limit / d; }
+  },
+  // The tower glows brighter with every piece
+  setPieces(count) {
+    this.pieces.forEach((p, i) => { p.visible = i < count; });
+    this.glow.intensity = count * 0.25;
+  },
+  putOutFires() {
+    this.fires.forEach(f => { f.visible = false; });
+  },
+  closeNorthGate() {
+    this.northOpen = false;
+    this.doors.visible = true;
   },
   openNorthGate() {
     this.northOpen = true;

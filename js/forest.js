@@ -23,6 +23,9 @@ const Forest = {
     this.open = false;
     this.goal = -length;
     this.onProgress = onProgress;
+    this.arena = level.arena || null;       // round clearing: { z, radius }
+    this.locked = false;
+    this.piece = null;
 
     add(new THREE.BoxGeometry(44, 1, length + 30), snow, 0, -0.5, -length / 2);
     add(new THREE.BoxGeometry(2.4, 0.04, length + 14), path, 0, 0.02, -length / 2);
@@ -42,8 +45,9 @@ const Forest = {
     // walls of trees on both sides
     for (let z = 8, i = 0; z > -length - 10; z -= 1.8, i++) {
       [-1, 1].forEach(side => {
-        pine(side * (half + 1 + (i % 2) * 0.6), z, 1.3 + (i % 3) * 0.2);
-        pine(side * (half + 3.4 - (i % 2) * 0.5), z - 0.9, 1.7);
+        const edge = this.width(z);
+        pine(side * (edge + 1 + (i % 2) * 0.6), z, 1.3 + (i % 3) * 0.2);
+        pine(side * (edge + 3.4 - (i % 2) * 0.5), z - 0.9, 1.7);
       });
     }
     level.trees.forEach(([x, z]) => { pine(x, z, 1.2); this.obstacles.push({ x, z, r: 0.7 }); });
@@ -81,11 +85,21 @@ const Forest = {
     }
 
     // thorn wall that blocks the exit
-    this.wall = new THREE.Group();
-    scene.add(this.wall);
-    for (let x = -half; x <= half; x += 0.8) {
-      add(new THREE.ConeGeometry(0.45, 2.2, 5), thorn, x, 1.1, this.goal, this.wall)
-        .rotation.z = x % 1.6 ? 0.25 : -0.25;
+    const thornWall = z => {
+      const wall = new THREE.Group();
+      scene.add(wall);
+      for (let x = -half; x <= half; x += 0.8) {
+        add(new THREE.ConeGeometry(0.45, 2.2, 5), thorn, x, 1.1, z, wall)
+          .rotation.z = x % 1.6 ? 0.25 : -0.25;
+      }
+      return wall;
+    };
+    this.wall = thornWall(this.goal);
+    if (this.arena) {                       // rises behind Pip when a boss fight starts
+      const { z, radius } = this.arena;
+      add(new THREE.CylinderGeometry(radius - 1.5, radius - 1.5, 0.05, 32), path, 0, 0.025, z);
+      this.backWall = thornWall(z + radius + 1);
+      this.backWall.visible = false;
     }
     this.scene = scene;
     if (this.light) this.trace();
@@ -153,8 +167,32 @@ const Forest = {
     this.wall.visible = false;
   },
 
+  // How far Pip can walk from the middle at this point of the path
+  width(z) {
+    if (!this.arena) return 6;
+    const d = z - this.arena.z, r = this.arena.radius;
+    return Math.max(6, Math.sqrt(Math.max(0, r * r - d * d)));
+  },
+
+  lockArena() {
+    this.locked = true;
+    this.backWall.visible = true;
+  },
+
+  dropPiece(x, z) {
+    this.piece = new THREE.Mesh(new THREE.OctahedronGeometry(0.4),
+      new THREE.MeshBasicMaterial({ color: 0x8fe4ff }));
+    this.piece.scale.y = 1.6;
+    this.piece.position.set(x, 1, z);
+    const glow = new THREE.PointLight(0x66d4ff, 1.2, 9);
+    this.piece.add(glow);
+    this.scene.add(this.piece);
+  },
+
   clamp(p) {
-    p.x = Math.max(-6, Math.min(6, p.x));
-    p.z = Math.max(this.open ? this.goal - 5 : this.goal + 1, Math.min(4, p.z));
+    const south = this.locked ? this.arena.z + this.arena.radius : 4;
+    p.z = Math.max(this.open ? this.goal - 5 : this.goal + 1, Math.min(south, p.z));
+    const w = this.width(p.z);
+    p.x = Math.max(-w, Math.min(w, p.x));
   }
 };

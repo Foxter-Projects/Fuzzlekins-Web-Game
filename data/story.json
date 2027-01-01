@@ -72,5 +72,65 @@
       "who": "Elder",
       "text": "The north gate is open. Now find Snag, Pip."
     }
+  ],
+  "hulk": [
+    {
+      "who": "Pip",
+      "text": "That old stump... it has eyes!"
+    },
+    {
+      "who": "Pip",
+      "text": "When the orange circle fills, he slams. I must get out of it!"
+    }
+  ],
+  "snag": [
+    {
+      "who": "Snag",
+      "text": "You broke my Stump Hulk, little furball!"
+    },
+    {
+      "who": "Pip",
+      "text": "Give back the crystal piece, Snag!"
+    },
+    {
+      "who": "Snag",
+      "text": "Come and take it. My roots are hungry."
+    }
+  ],
+  "snagDown": [
+    {
+      "who": "Snag",
+      "text": "Ow! Too bright! Lord Hex will hear about this!"
+    },
+    {
+      "who": "Pip",
+      "text": "He ran away... and he dropped the piece!"
+    }
+  ],
+  "piece": [
+    {
+      "who": "Pip",
+      "text": "It feels warm. One piece found, four to go."
+    }
+  ],
+  "return": [
+    {
+      "who": "Elder",
+      "text": "Pip, you are back! Is that...?"
+    },
+    {
+      "who": "Pip",
+      "text": "The first piece. Snag won't trouble us again."
+    }
+  ],
+  "restored": [
+    {
+      "who": "Elder",
+      "text": "Look, the tower is glowing again!"
+    },
+    {
+      "who": "Elder",
+      "text": "Puff took the next piece to the Frozen Lake. Rest first, Pip."
+    }
   ]
 }

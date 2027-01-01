@@ -4,7 +4,9 @@ const Enemies = {
     shadowfelon: { name: 'Shadowfelon', hp: 6, speed: 2.4, size: 1,    color: 0x35294a },
     thornling:   { name: 'Thornling',   hp: 2, speed: 3.0, size: 0.75, color: 0x4a3a5e, spikes: true },
     slinger:     { name: 'Cone Slinger', hp: 3, speed: 1.8, size: 0.85, color: 0x453261, shooter: true },
-    creeper:     { name: 'Root Creeper', hp: 3, speed: 1.6, size: 0.9, color: 0x554066, trapper: true }
+    creeper:     { name: 'Root Creeper', hp: 3, speed: 1.6, size: 0.9, color: 0x554066, trapper: true },
+    hulk:        { name: 'Stump Hulk', hp: 18, speed: 2.0, size: 1.5, color: 0x5d4860, boss: true, slammer: true, body: 'stump' },
+    snag:        { name: 'Snag', hp: 30, speed: 2.2, size: 1.3, color: 0x6b4c3c, boss: true, caster: true, body: 'snag' }
   },
 
   create(type, x, z) {
@@ -18,6 +20,53 @@ const Enemies = {
       model.add(m);
       return m;
     };
+    if (stats.body) this[stats.body](add, skin, eye);
+    else this.felon(stats, model, add, skin, eye);
+    // soft purple glow underneath, so enemies show up in the dark
+    const glow = add(new THREE.CircleGeometry(0.8, 20),
+      new THREE.MeshBasicMaterial({ color: 0xb96cff, transparent: true, opacity: 0.35 }), 0, 0.08, 0);
+    glow.rotation.x = -Math.PI / 2;
+    model.position.set(x, 0, z);
+    model.scale.setScalar(stats.size);
+    return { stats, model, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false };
+  },
+
+  // Stump Hulk: a walking tree stump with a mossy top
+  stump(add, skin, eye) {
+    const mat = color => new THREE.MeshLambertMaterial({ color, flatShading: true });
+    const moss = mat(0x7fa04a), wood = mat(0xc9a877);
+    add(new THREE.CylinderGeometry(0.62, 0.72, 1.3, 9), skin, 0, 1.05, 0);
+    add(new THREE.CylinderGeometry(0.54, 0.54, 0.06, 9), wood, 0, 1.72, 0);
+    add(new THREE.IcosahedronGeometry(0.24, 0), moss, -0.3, 1.74, 0.1);
+    add(new THREE.IcosahedronGeometry(0.17, 0), moss, 0.3, 1.74, -0.2);
+    [-1, 1].forEach(s => {
+      add(new THREE.IcosahedronGeometry(0.14, 0), eye, 0.26 * s, 1.3, 0.6);
+      add(new THREE.CylinderGeometry(0.2, 0.28, 0.9, 6), skin, 0.9 * s, 0.95, 0.1).rotation.z = 0.35 * s;
+      add(new THREE.IcosahedronGeometry(0.33, 0), skin, 1.05 * s, 0.45, 0.15);
+      add(new THREE.IcosahedronGeometry(0.22, 0), moss, 0.78 * s, 1.45, 0);
+      add(new THREE.CylinderGeometry(0.2, 0.3, 0.5, 6), skin, 0.35 * s, 0.25, 0);
+    });
+  },
+
+  // Snag: hooded root creature with antlers, holding the crystal piece
+  snag(add, skin, eye) {
+    const cloak = new THREE.MeshLambertMaterial({ color: 0x4a3d5c, flatShading: true });
+    const shard = new THREE.MeshBasicMaterial({ color: 0x8fe4ff });
+    add(new THREE.ConeGeometry(0.62, 1.3, 8), cloak, 0, 0.75, -0.08);
+    add(new THREE.IcosahedronGeometry(0.5, 1), cloak, 0, 1.45, -0.08);
+    add(new THREE.IcosahedronGeometry(0.38, 1), skin, 0, 1.4, 0.18);
+    const branch = new THREE.CylinderGeometry(0.04, 0.08, 0.75, 5), twig = new THREE.CylinderGeometry(0.03, 0.05, 0.4, 5);
+    [-1, 1].forEach(s => {
+      add(new THREE.IcosahedronGeometry(0.1, 0), eye, 0.17 * s, 1.45, 0.52);
+      add(branch, skin, 0.5 * s, 2.05, 0).rotation.z = -0.6 * s;            // antlers
+      add(twig, skin, 0.5 * s, 2.3, 0).rotation.z = 0.35 * s;
+      add(twig, skin, 0.8 * s, 2.25, 0).rotation.z = -1.1 * s;
+      add(new THREE.CylinderGeometry(0.07, 0.09, 0.7, 5), skin, 0.55 * s, 0.95, 0.25).rotation.x = -1;
+    });
+    add(new THREE.OctahedronGeometry(0.2), shard, 0.55, 1.2, 0.6).scale.y = 1.6;
+  },
+
+  felon(stats, model, add, skin, eye) {
     add(new THREE.IcosahedronGeometry(0.5, 1), skin, 0, 0.55, 0);
     add(new THREE.IcosahedronGeometry(0.48, 1), skin, 0, 1.25, 0);
     [-1, 1].forEach(s => {
@@ -44,12 +93,5 @@ const Enemies = {
       const cloak = new THREE.MeshLambertMaterial({ color: 0x6b2f78, flatShading: true });
       add(new THREE.ConeGeometry(0.55, 0.35, 7), cloak, 0, 0.9, 0);
     }
-    // soft purple glow underneath, so enemies show up in the dark
-    const glow = add(new THREE.CircleGeometry(0.8, 20),
-      new THREE.MeshBasicMaterial({ color: 0xb96cff, transparent: true, opacity: 0.35 }), 0, 0.08, 0);
-    glow.rotation.x = -Math.PI / 2;
-    model.position.set(x, 0, z);
-    model.scale.setScalar(stats.size);
-    return { stats, model, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false };
   }
 };
