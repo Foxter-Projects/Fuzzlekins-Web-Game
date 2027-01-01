@@ -7,6 +7,7 @@ const Combat = {
   flashRadius: 4,
   foes: [],
   bolts: [],
+  shots: [],          // pinecones fired by enemies
 
   init() {
     this.button = document.getElementById('attack');
@@ -52,8 +53,10 @@ const Combat = {
     if (!this.scene) return;
     this.foes.forEach(f => this.scene.remove(f.model));
     this.bolts.forEach(b => this.scene.remove(b.mesh));
+    this.shots.forEach(s => this.scene.remove(s.mesh));
     this.foes = [];
     this.bolts = [];
+    this.shots = [];
     this.ring.visible = false;
     this.hud.hidden = true;
     this.button.hidden = true;
@@ -160,6 +163,19 @@ const Combat = {
     if (f.stun > 0) {
       f.stun -= dt;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
+    } else if (f.stats.shooter) {
+      f.model.rotation.z = 0;
+      if (f.windup > 0) {                  // grows before it shoots
+        f.windup -= dt;
+        f.model.scale.setScalar(f.stats.size * 1.3);
+        if (f.windup <= 0) { f.rest = 2.2; this.shoot(f, dx / d, dz / d); }
+      } else if (d < 10 && f.rest <= 0) {
+        f.windup = 0.7;
+      } else {                             // keeps its distance
+        const way = d > 8 ? 1 : d < 5 ? -1 : 0;
+        e.x += dx / d * f.stats.speed * way * dt;
+        e.z += dz / d * f.stats.speed * way * dt;
+      }
     } else {
       f.model.rotation.z = 0;
       if (f.windup > 0) {                  // grows before it strikes: move away!
@@ -188,6 +204,32 @@ const Combat = {
     this.area.clamp(e, false);
   },
 
+  shoot(f, x, z) {
+    const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffa45c }));
+    mesh.position.set(f.model.position.x, 1, f.model.position.z);
+    this.scene.add(mesh);
+    this.shots.push({ mesh, x, z, life: 1.8 });
+  },
+
+  moveShots(dt) {
+    const p = Player.model.position;
+    for (let i = this.shots.length - 1; i >= 0 && this.active; i--) {
+      const s = this.shots[i], at = s.mesh.position;
+      at.x += s.x * 7 * dt;
+      at.z += s.z * 7 * dt;
+      s.life -= dt;
+      s.mesh.rotation.x += dt * 10;
+      const blocked = this.area.obstacles.some(o => Math.hypot(at.x - o.x, at.z - o.z) < o.r);
+      const hit = Math.hypot(at.x - p.x, at.z - p.z) < 0.6;
+      if (blocked || hit || s.life <= 0) {
+        this.scene.remove(s.mesh);
+        this.shots.splice(i, 1);
+        if (hit && !blocked && this.safe <= 0) this.hurt();
+      }
+    }
+  },
+
   hurt() {
     this.health--;
     this.safe = 1.2;
@@ -210,6 +252,7 @@ const Combat = {
     this.button.style.opacity = this.flashReady > 0 ? 0.75 : 1;
 
     this.foes.forEach(f => this.move(f, dt));
+    this.moveShots(dt);
 
     for (let i = this.bolts.length - 1; i >= 0 && this.active; i--) {
       const b = this.bolts[i], at = b.mesh.position;

@@ -2,7 +2,8 @@
 const Enemies = {
   types: {
     shadowfelon: { name: 'Shadowfelon', hp: 6, speed: 2.4, size: 1,    color: 0x35294a },
-    thornling:   { name: 'Thornling',   hp: 2, speed: 3.0, size: 0.75, color: 0x4a3a5e, spikes: true }
+    thornling:   { name: 'Thornling',   hp: 2, speed: 3.0, size: 0.75, color: 0x4a3a5e, spikes: true },
+    slinger:     { name: 'Cone Slinger', hp: 3, speed: 1.8, size: 0.85, color: 0x453261, shooter: true }
   },
 
   create(type, x, z) {
@@ -27,6 +28,12 @@ const Enemies = {
       [[0, 1.85, 0], [0, 1.6, -0.4], [0, 1.2, -0.55], [0, 0.65, -0.55]]
         .forEach(p => add(spike, skin, p[0], p[1], p[2]).rotation.x = p[2] ? -1.1 : 0);
       [-1, 1].forEach(s => add(spike, skin, 0.55 * s, 0.75, 0).rotation.z = -1.4 * s);
+    } else if (stats.shooter) {
+      const cone = new THREE.MeshLambertMaterial({ color: 0xa8603c, flatShading: true });
+      add(new THREE.ConeGeometry(0.62, 0.9, 7), cone, 0, 1.95, 0);          // pinecone helmet
+      add(new THREE.ConeGeometry(0.68, 0.35, 7), cone, 0, 1.65, 0);
+      [-1, 1].forEach(s => add(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 5), cone,
+        0.18 * s, 1.0, 0.65).rotation.z = -0.4 * s);                        // slingshot
     } else {
       const cloak = new THREE.MeshLambertMaterial({ color: 0x6b2f78, flatShading: true });
       add(new THREE.ConeGeometry(0.55, 0.35, 7), cloak, 0, 0.9, 0);

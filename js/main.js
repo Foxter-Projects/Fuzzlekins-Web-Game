@@ -43,7 +43,7 @@
   }
 
   let scene = village;
-  let hasWand = false, busy = false, complete = false;
+  let hasWand = false, busy = false, complete = false, current = 1;
   const target = Player.model.position.clone();
 
   function giveWand() {
@@ -79,6 +79,7 @@
 
   function startLevel(number) {
     const level = levels[number];
+    current = number;
     const count = (lit, all) => setQuest(lit === all
       ? 'The path is open. Keep going!'
       : `Spark the lanterns: ${lit} / ${all}`);
@@ -104,6 +105,7 @@
   function goTo(number) {
     busy = true;
     skipButton.hidden = true;
+    el('to-two').hidden = true;
     again.hidden = true;
     fadeBox.textContent = levels[number].name;
     fadeBox.classList.add('show');
@@ -121,7 +123,9 @@
     if (e.key.toLowerCase() === 'e' && !talk.hidden && !Dialogue.open) talkToElder();
   });
   skipButton.addEventListener('click', () => goTo(1));
-  again.addEventListener('click', () => goTo(1));
+  el('to-two').addEventListener('click', () => goTo(2));
+  // after a level: play the next one, or replay the last one
+  again.addEventListener('click', () => goTo(levels[current + 1] ? current + 1 : current));
 
   Dialogue.start(story.intro, () => setQuest('Find the Village Elder'));
 
@@ -148,7 +152,9 @@
     } else if (!complete && !busy && me.z < Forest.goal - 2) {
       complete = true;
       Combat.stop();
-      setQuest('Level 1 complete! Level 2 comes next.');
+      const more = levels[current + 1];
+      setQuest(`Level ${current} complete!` + (more ? '' : ` Level ${current + 1} comes next.`));
+      again.textContent = more ? `Play level ${current + 1}` : `Play level ${current} again`;
       again.hidden = false;
     }
 

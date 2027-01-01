@@ -52,6 +52,8 @@ button { font-family: inherit; font-weight: bold; border: 0; border-radius: 24px
 
 #to-forest { position: fixed; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 2;
   padding: 7px 14px; font-size: 13px; background: rgba(20, 26, 50, .85); color: #fff4dc; }
+#to-two { position: fixed; left: 14px; bottom: calc(52px + env(safe-area-inset-bottom)); z-index: 2;
+  padding: 7px 14px; font-size: 13px; background: rgba(20, 26, 50, .85); color: #fff4dc; }
 #again { position: fixed; left: 50%; top: 55%; transform: translateX(-50%); padding: 16px 28px;
   font-size: 19px; background: #ffc766; color: #2a1c10; white-space: nowrap; }
 #fade { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center;
