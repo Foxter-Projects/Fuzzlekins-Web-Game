@@ -96,7 +96,7 @@
     const type = stage === 1 ? 'hulk' : 'snag';
     setQuest(stage === 1 ? 'Defeat Stump Hulk' : 'Defeat Snag');
     Combat.heal();
-    const boss = Combat.spawn(type, 0, Forest.arena.z - 4);
+    const boss = Combat.spawn(type, Forest.center(Forest.arena.z), Forest.arena.z - 4);
     boss.rest = 1.5;
     if (intro) Dialogue.start(story[type]);
   }
@@ -124,7 +124,8 @@
     scene.add(Player.model);
     Player.area = Forest;
     const stage = level.arena ? checkpoint : 0;      // restart at the boss Pip reached
-    Player.model.position.set(0, 0, stage ? level.arena.z + 7 : 2);
+    const startZ = stage ? level.arena.z + 7 : 2;
+    Player.model.position.set(Forest.center(startZ), 0, startZ);
     Player.model.rotation.y = Math.PI;
     target.copy(Player.model.position);
     complete = false;
@@ -134,7 +135,7 @@
     else count(0, level.beam ? 1 : level.lanterns.length);
     Combat.start({
       scene, area: Forest,
-      spawns: stage ? [] : level.enemies,
+      spawns: stage ? [] : level.enemies.map(([type, x, z]) => [type, x + Forest.center(z), z]),
       onDown: level.arena ? bossDown : null,
       onKnockout: () => startLevel(number)
     });

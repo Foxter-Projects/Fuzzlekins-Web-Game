@@ -363,7 +363,8 @@ const Combat = {
       at.z += s.z * 7 * dt;
       s.life -= dt;
       s.mesh.rotation.x += dt * 10;
-      const blocked = this.area.obstacles.some(o => Math.hypot(at.x - o.x, at.z - o.z) < o.r);
+      const blocked = (this.area.inTrees && this.area.inTrees(at.x, at.z)) ||
+        this.area.obstacles.some(o => Math.hypot(at.x - o.x, at.z - o.z) < o.r);
       const hit = Math.hypot(at.x - p.x, at.z - p.z) < 0.6;
       if (blocked || hit || s.life <= 0) {
         this.scene.remove(s.mesh);

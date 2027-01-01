@@ -9,7 +9,7 @@ const Forest = {
     const mat = (color, glow) => new THREE.MeshLambertMaterial({
       color, flatShading: true, emissive: glow || 0x000000 });
     const snow = mat(0xc4d2ea), path = mat(0x7d859c), wood = mat(0x7a4d33),
-          leaf = mat(0x3d8a6e), thorn = mat(0x4a2d55);
+          leaf = mat(0x3d8a6e), thorn = mat(0x4a2d55), stone = mat(0x8088a0);
     const add = (geo, m, x, y, z, parent = scene) => {
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(x, y, z);
@@ -17,18 +17,24 @@ const Forest = {
       return mesh;
     };
 
-    const length = level.length, half = 6;
+    const length = level.length;
     this.obstacles = [];
     this.lanterns = [];
     this.open = false;
     this.goal = -length;
     this.onProgress = onProgress;
-    this.arena = level.arena || null;       // round clearing: { z, radius }
+    this.arena = level.arena || null;       // boss clearing: { z, radius }
+    this.room = level.arena || level.clearing || null;
+    this.road = level.road;                 // bends: [[z, x], ...] from south to north
     this.locked = false;
     this.piece = null;
 
-    add(new THREE.BoxGeometry(44, 1, length + 30), snow, 0, -0.5, -length / 2);
-    add(new THREE.BoxGeometry(2.4, 0.04, length + 14), path, 0, 0.02, -length / 2);
+    add(new THREE.BoxGeometry(90, 1, length + 40), snow, 0, -0.5, -length / 2);
+    this.paveRoad(scene, path, 8, -length - 12);
+    if (this.room) {
+      const { z, radius } = this.room;
+      add(new THREE.CylinderGeometry(radius - 1.5, radius - 1.5, 0.05, 32), path, this.center(z), 0.025, z);
+    }
 
     const trunk = new THREE.CylinderGeometry(0.15, 0.2, 0.6, 5),
           low = new THREE.ConeGeometry(0.9, 1.4, 6),
@@ -42,17 +48,38 @@ const Forest = {
       add(low, leaf, 0, 1.2, 0, tree);
       add(high, leaf, 0, 1.9, 0, tree);
     };
-    // walls of trees on both sides
-    for (let z = 8, i = 0; z > -length - 10; z -= 1.8, i++) {
+    // walls of trees on both sides, drawn together so phones stay fast
+    const wallTrees = [];
+    for (let z = 9, i = 0; z > -length - 12; z -= 1.6, i++) {
+      const middle = this.center(z), edge = this.width(z);
       [-1, 1].forEach(side => {
-        const edge = this.width(z);
-        pine(side * (edge + 1 + (i % 2) * 0.6), z, 1.3 + (i % 3) * 0.2);
-        pine(side * (edge + 3.4 - (i % 2) * 0.5), z - 0.9, 1.7);
+        wallTrees.push([middle + side * (edge + 1.1 + (i % 2) * 0.6), z, 1.3 + (i % 3) * 0.2]);
+        wallTrees.push([middle + side * (edge + 3.5 - (i % 2) * 0.5), z - 0.8, 1.7]);
+        wallTrees.push([middle + side * (edge + 5.8 + (i % 2) * 0.5), z, 1.9]);
       });
     }
-    level.trees.forEach(([x, z]) => { pine(x, z, 1.2); this.obstacles.push({ x, z, r: 0.7 }); });
+    [[trunk, wood, 0.3], [low, leaf, 1.2], [high, leaf, 1.9]].forEach(([geo, m, y]) => {
+      const group = new THREE.InstancedMesh(geo, m, wallTrees.length);
+      const spot = new THREE.Matrix4();
+      wallTrees.forEach(([x, z, size], i) => {
+        spot.makeScale(size, size, size).setPosition(x, y * size, z);
+        group.setMatrixAt(i, spot);
+      });
+      group.frustumCulled = false;
+      scene.add(group);
+    });
 
-    level.lanterns.forEach(([x, z]) => {
+    // In levels.json, x is counted from the middle of the road, so things follow the bends
+    const onRoad = list => (list || []).map(([x, z]) => [x + this.center(z), z]);
+    onRoad(level.trees).forEach(([x, z]) => { pine(x, z, 1.2); this.obstacles.push({ x, z, r: 0.7 }); });
+    onRoad(level.rocks).forEach(([x, z], i) => {
+      const rock = add(new THREE.DodecahedronGeometry(0.95, 0), stone, x, 0.45, z);
+      rock.rotation.y = i * 1.3;
+      add(new THREE.IcosahedronGeometry(0.72, 1), snow, x, 1.05, z).scale.y = 0.5;
+      this.obstacles.push({ x, z, r: 0.95 });
+    });
+
+    onRoad(level.lanterns).forEach(([x, z]) => {
       add(new THREE.CylinderGeometry(0.1, 0.14, 1.6, 5), wood, x, 0.8, z);
       const glass = add(new THREE.OctahedronGeometry(0.4), mat(0xd9c58f, 0x4a3a10), x, 1.9, z);
       this.lanterns.push({ position: new THREE.Vector3(x, 0, z), glass, lit: false });
@@ -64,6 +91,10 @@ const Forest = {
     scene.add(this.beam);
     this.light = level.beam || null;
     if (this.light) {
+      const shift = this.center(this.light.source[1]);    // the road is straight here
+      const move = ([x, z, tilt]) => [x + shift, z, tilt];
+      this.light = { direction: level.beam.direction, source: move(level.beam.source),
+        goal: move(level.beam.goal), mirrors: level.beam.mirrors.map(move) };
       const { source, goal, mirrors } = this.light;
       const post = ([x, z], color) => {
         add(new THREE.CylinderGeometry(0.35, 0.45, 0.7, 6), wood, x, 0.35, z);
@@ -88,16 +119,16 @@ const Forest = {
     const thornWall = z => {
       const wall = new THREE.Group();
       scene.add(wall);
-      for (let x = -half; x <= half; x += 0.8) {
-        add(new THREE.ConeGeometry(0.45, 2.2, 5), thorn, x, 1.1, z, wall)
-          .rotation.z = x % 1.6 ? 0.25 : -0.25;
+      const middle = this.center(z), edge = Math.ceil(this.width(z) / 0.8);
+      for (let i = -edge; i <= edge; i++) {
+        add(new THREE.ConeGeometry(0.45, 2.2, 5), thorn, middle + i * 0.8, 1.1, z, wall)
+          .rotation.z = i % 2 ? 0.25 : -0.25;
       }
       return wall;
     };
     this.wall = thornWall(this.goal);
     if (this.arena) {                       // rises behind Pip when a boss fight starts
       const { z, radius } = this.arena;
-      add(new THREE.CylinderGeometry(radius - 1.5, radius - 1.5, 0.05, 32), path, 0, 0.025, z);
       this.backWall = thornWall(z + radius + 1);
       this.backWall.visible = false;
     }
@@ -167,11 +198,47 @@ const Forest = {
     this.wall.visible = false;
   },
 
-  // How far Pip can walk from the middle at this point of the path
+  // Middle of the road at this point (a smooth line through the bends)
+  center(z) {
+    const r = this.road;
+    if (z >= r[0][0]) return r[0][1];
+    for (let i = 1; i < r.length; i++) {
+      const [z1, x1] = r[i - 1], [z2, x2] = r[i];
+      if (z >= z2) {
+        const t = (z1 - z) / (z1 - z2);
+        return x1 + (x2 - x1) * t * t * (3 - 2 * t);
+      }
+    }
+    return r[r.length - 1][1];
+  },
+
+  slope(z) { return (this.center(z + 0.1) - this.center(z - 0.1)) / 0.2; },
+
+  // How far Pip can walk from the middle at this point of the road
   width(z) {
-    if (!this.arena) return 6;
-    const d = z - this.arena.z, r = this.arena.radius;
-    return Math.max(6, Math.sqrt(Math.max(0, r * r - d * d)));
+    const normal = 6 * Math.hypot(1, this.slope(z));
+    if (!this.room) return normal;
+    const d = z - this.room.z, r = this.room.radius;
+    return Math.max(normal, Math.sqrt(Math.max(0, r * r - d * d)));
+  },
+
+  // Is this spot inside the trees?
+  inTrees(x, z) { return Math.abs(x - this.center(z)) > this.width(z) + 1; },
+
+  // A flat ribbon that follows the bends
+  paveRoad(scene, material, from, to) {
+    const points = [], normals = [], faces = [];
+    for (let z = from, i = 0; z >= to; z -= 0.5, i += 2) {
+      const s = this.slope(z), k = 1.2 / Math.hypot(1, s), x = this.center(z);
+      points.push(x - k, 0.04, z + s * k, x + k, 0.04, z - s * k);
+      normals.push(0, 1, 0, 0, 1, 0);
+      if (i) faces.push(i - 2, i - 1, i, i - 1, i + 1, i);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setIndex(faces);
+    scene.add(new THREE.Mesh(geo, material));
   },
 
   lockArena() {
@@ -192,7 +259,7 @@ const Forest = {
   clamp(p) {
     const south = this.locked ? this.arena.z + this.arena.radius : 4;
     p.z = Math.max(this.open ? this.goal - 5 : this.goal + 1, Math.min(south, p.z));
-    const w = this.width(p.z);
-    p.x = Math.max(-w, Math.min(w, p.x));
+    const w = this.width(p.z), middle = this.center(p.z);
+    p.x = Math.max(middle - w, Math.min(middle + w, p.x));
   }
 };
