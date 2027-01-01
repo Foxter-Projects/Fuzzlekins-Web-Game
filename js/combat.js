@@ -218,6 +218,7 @@ const Combat = {
     if (f.shielded) { Sound.play('blocked'); return; }
     f.hp -= amount;
     f.awake = true;
+    f.hitTime = 0.1;
     if (f.stats.caster) this.callHelpers(f);
     Sound.play(f.hp > 0 ? 'hit' : 'poof');
     if (f.hp <= 0) {
@@ -440,6 +441,7 @@ const Combat = {
     for (const f of list.slice()) {
       if (this.foes !== list) return;         // the level restarted
       this.move(f, dt);
+      if (this.foes === list) Villains.animate(f, dt);
     }
     const boss = this.foes.find(f => f.shielded);
     if (boss && !this.foes.some(f => f.helper)) {
