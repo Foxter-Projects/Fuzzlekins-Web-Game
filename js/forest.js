@@ -8,8 +8,7 @@ const Forest = {
 
     const mat = (color, glow) => new THREE.MeshLambertMaterial({
       color, flatShading: true, emissive: glow || 0x000000 });
-    const snow = mat(0xc4d2ea), path = mat(0x7d859c), wood = mat(0x7a4d33),
-          leaf = mat(0x3d8a6e), thorn = mat(0x4a2d55), stone = mat(0x8088a0);
+    const wood = mat(0x7a4d33), thorn = mat(0x4a2d55);
     const add = (geo, m, x, y, z, parent = scene) => {
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(x, y, z);
@@ -29,25 +28,17 @@ const Forest = {
     this.locked = false;
     this.piece = null;
 
-    add(new THREE.BoxGeometry(90, 1, length + 40), snow, 0, -0.5, -length / 2);
-    this.paveRoad(scene, path, 8, -length - 12);
+    const land = Scenery.ground(90, length + 44, 0xc3d1ea, 2.5);
+    land.position.z = -length / 2;
+    scene.add(land);
+    this.paveRoad(scene, 0x868da4, 8, -length - 12);
     if (this.room) {
       const { z, radius } = this.room;
-      add(new THREE.CylinderGeometry(radius - 1.5, radius - 1.5, 0.05, 32), path, this.center(z), 0.025, z);
+      const floor = Models.part(7).add(new THREE.CircleGeometry(radius - 1.5, 32), 0x868da4, { turn: [-Math.PI / 2, 0, 0], vary: 0.05 }).mesh(Scenery.stuff);
+      floor.position.set(this.center(z), 0.05, z);
+      scene.add(floor);
     }
 
-    const trunk = new THREE.CylinderGeometry(0.15, 0.2, 0.6, 5),
-          low = new THREE.ConeGeometry(0.9, 1.4, 6),
-          high = new THREE.ConeGeometry(0.65, 1.1, 6);
-    const pine = (x, z, s) => {
-      const tree = new THREE.Group();
-      tree.position.set(x, 0, z);
-      tree.scale.setScalar(s);
-      scene.add(tree);
-      add(trunk, wood, 0, 0.3, 0, tree);
-      add(low, leaf, 0, 1.2, 0, tree);
-      add(high, leaf, 0, 1.9, 0, tree);
-    };
     // walls of trees on both sides, drawn together so phones stay fast
     const wallTrees = [];
     for (let z = 9, i = 0; z > -length - 12; z -= 1.6, i++) {
@@ -58,30 +49,21 @@ const Forest = {
         wallTrees.push([middle + side * (edge + 5.8 + (i % 2) * 0.5), z, 1.9]);
       });
     }
-    [[trunk, wood, 0.3], [low, leaf, 1.2], [high, leaf, 1.9]].forEach(([geo, m, y]) => {
-      const group = new THREE.InstancedMesh(geo, m, wallTrees.length);
-      const spot = new THREE.Matrix4();
-      wallTrees.forEach(([x, z, size], i) => {
-        spot.makeScale(size, size, size).setPosition(x, y * size, z);
-        group.setMatrixAt(i, spot);
-      });
-      group.frustumCulled = false;
-      scene.add(group);
-    });
-
     // In levels.json, x is counted from the middle of the road, so things follow the bends
     const onRoad = list => (list || []).map(([x, z]) => [x + this.center(z), z]);
-    onRoad(level.trees).forEach(([x, z]) => { pine(x, z, 1.2); this.obstacles.push({ x, z, r: 0.7 }); });
-    onRoad(level.rocks).forEach(([x, z], i) => {
-      const rock = add(new THREE.DodecahedronGeometry(0.95, 0), stone, x, 0.45, z);
-      rock.rotation.y = i * 1.3;
-      add(new THREE.IcosahedronGeometry(0.72, 1), snow, x, 1.05, z).scale.y = 0.5;
-      this.obstacles.push({ x, z, r: 0.95 });
-    });
+    const rocks = onRoad(level.rocks);
+    onRoad(level.trees).forEach(([x, z]) => { wallTrees.push([x, z, 1.2]); this.obstacles.push({ x, z, r: 0.7 }); });
+    rocks.forEach(([x, z]) => this.obstacles.push({ x, z, r: 0.95 }));
+    Scenery.copies(scene, Scenery.pine(), wallTrees);
+    if (rocks.length) Scenery.copies(scene, Scenery.rock(), rocks.map(([x, z]) => [x, z, 1]));
 
     onRoad(level.lanterns).forEach(([x, z]) => {
-      add(new THREE.CylinderGeometry(0.1, 0.14, 1.6, 5), wood, x, 0.8, z);
-      const glass = add(new THREE.OctahedronGeometry(0.4), mat(0xd9c58f, 0x4a3a10), x, 1.9, z);
+      scene.add(Models.part(12)
+        .add(Models.tube(0.09, 0.14, 1.5, 6), Scenery.wood, { at: [x, 0.75, z], vary: 0.12 })
+        .add(Scenery.box(0.56, 0.1, 0.56), Scenery.darkWood, { at: [x, 1.5, z] })
+        .add(new THREE.ConeGeometry(0.5, 0.34, 4), Scenery.darkWood, { at: [x, 2.3, z], turn: [0, Math.PI / 4, 0] })
+        .add(new THREE.ConeGeometry(0.38, 0.24, 4), Scenery.snow, { at: [x, 2.44, z], turn: [0, Math.PI / 4, 0] }).mesh(Scenery.stuff));
+      const glass = add(new THREE.BoxGeometry(0.42, 0.6, 0.42), mat(0xd9c58f, 0x4a3a10), x, 1.85, z);
       this.lanterns.push({ position: new THREE.Vector3(x, 0, z), glass, lit: false });
       this.obstacles.push({ x, z, r: 0.4 });
     });
@@ -229,19 +211,17 @@ const Forest = {
   inTrees(x, z) { return Math.abs(x - this.center(z)) > this.width(z) + 1; },
 
   // A flat ribbon that follows the bends
-  paveRoad(scene, material, from, to) {
-    const points = [], normals = [], faces = [];
+  paveRoad(scene, color, from, to) {
+    const points = [], faces = [];
     for (let z = from, i = 0; z >= to; z -= 0.5, i += 2) {
       const s = this.slope(z), k = 1.2 / Math.hypot(1, s), x = this.center(z);
       points.push(x - k, 0.04, z + s * k, x + k, 0.04, z - s * k);
-      normals.push(0, 1, 0, 0, 1, 0);
       if (i) faces.push(i - 2, i - 1, i, i - 1, i + 1, i);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geo.setIndex(faces);
-    scene.add(new THREE.Mesh(geo, material));
+    scene.add(Models.part(6).add(geo, color, { vary: 0.05 }).mesh(Scenery.stuff));
   },
 
   lockArena() {

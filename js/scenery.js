@@ -1,0 +1,238 @@
+// Houses, trees, fences and other things in the world. Uses the builder in models.js
+const Scenery = {
+  stuff: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, color: new THREE.Color(1.36, 1.28, 1.2) }),
+  snow: 0xe2eaf7, wood: 0x96613d, darkWood: 0x6e452c, stone: 0x8f95a8, green: 0x35705c,
+
+  box: (w, h, d, a = 1, b = 1, c = 1) => new THREE.BoxGeometry(w, h, d, a, b, c),
+
+  // Soft round patch of warm light
+  softLight() {
+    const c = document.createElement('canvas'), d = c.getContext('2d');
+    c.width = c.height = 64;
+    const fade = d.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, 'rgba(255, 190, 90, 0.75)');
+    fade.addColorStop(0.5, 'rgba(255, 165, 70, 0.3)');
+    fade.addColorStop(1, 'rgba(255, 150, 60, 0)');
+    d.fillStyle = fade;
+    d.fillRect(0, 0, 64, 64);
+    return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+  },
+
+  // Many copies of one shape, drawn in one go. spots: [[x, z, size], ...]
+  copies(scene, shape, spots) {
+    const group = new THREE.InstancedMesh(shape.geometry, shape.material, spots.length);
+    const spot = new THREE.Object3D();
+    spots.forEach(([x, z, size], i) => {
+      spot.position.set(x, 0, z);
+      spot.rotation.y = i * 2.4;
+      spot.scale.setScalar(size);
+      spot.updateMatrix();
+      group.setMatrixAt(i, spot.matrix);
+    });
+    group.frustumCulled = false;
+    scene.add(group);
+  },
+
+  // Snowy ground or road made of slightly different triangles
+  ground(width, depth, color, grid, vary = 0.025) {
+    const flat = new THREE.PlaneGeometry(width, depth, Math.round(width / grid), Math.round(depth / grid));
+    const p = flat.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      p.setX(i, p.getX(i) + Math.sin(i * 12.9) * grid * 0.25);
+      p.setY(i, p.getY(i) + Math.sin(i * 78.2) * grid * 0.25);
+    }
+    return Models.part(5).add(flat, color, { turn: [-Math.PI / 2, 0, 0], vary }).mesh(this.stuff);
+  },
+
+  // Pine tree with snow on every layer
+  pine() {
+    if (this.pineShape) return this.pineShape;
+    const p = Models.part(3).add(Models.tube(0.14, 0.2, 0.7, 6), this.darkWood, { at: [0, 0.3, 0] });
+    [[0.72, 0.95, 0.85], [1.2, 0.78, 0.8], [1.66, 0.6, 0.72], [2.08, 0.4, 0.66]].forEach(([y, r, tall], i) => {
+      p.add(new THREE.ConeGeometry(r, tall, 8, 1, true), this.green, { at: [0, y + 0.1, 0], turn: [0, i * 0.4, 0], rough: 0.14, vary: 0.12 })
+        .add(new THREE.ConeGeometry(r * 0.93, tall * 0.88, 8, 1, true), this.snow, { at: [0, y + 0.2, 0], turn: [0, i * 0.4 + 0.3, 0], rough: 0.2, vary: 0.05 });
+    });
+    return (this.pineShape = p.mesh(this.stuff));
+  },
+
+  rock() {
+    return this.rockShape || (this.rockShape = Models.part(8)
+      .add(new THREE.DodecahedronGeometry(0.95, 0), this.stone, { at: [0, 0.4, 0], rough: 0.16, vary: 0.1 })
+      .add(Models.ball(0.74), this.snow, { at: [0, 0.96, 0], size: [1.05, 0.5, 1.05], rough: 0.12, vary: 0.04 }).mesh(this.stuff));
+  },
+
+  mountain() {
+    return this.mountainShape || (this.mountainShape = Models.part(9)
+      .add(new THREE.ConeGeometry(3, 6.4, 7, 3), 0x707a98, { at: [0, 3, 0], rough: 0.14, vary: 0.12 })
+      .add(new THREE.ConeGeometry(1.5, 3, 7, 1, true), this.snow, { at: [0, 4.95, 0], rough: 0.14, vary: 0.05 }).mesh(this.stuff));
+  },
+
+  // Wooden house: the door faces +z. Returns the group and where the smoke comes out
+  house(number, glass) {
+    const { box, wood, darkWood, stone, snow } = this, house = new THREE.Group();
+    const side = number % 2 ? 1 : -1, wall = number % 3 === 1 ? 0xa57149 : wood;
+    const W = 1.3, D = 1.2, top = 1.65, rise = 1.15;
+    const p = Models.part(20 + number)
+      .add(box(W * 2 + 0.16, 0.3, D * 2 + 0.16, 4, 1, 4), stone, { at: [0, 0.15, 0], vary: 0.12 })
+      .add(box(W * 2, top - 0.2, D * 2), wall, { at: [0, top / 2 + 0.1, 0] });
+    const gable = new THREE.CylinderGeometry(1, 1, D * 2, 3, 1);           // three sides = the triangle under the roof
+    p.add(gable, wall, { at: [0, top + rise / 3, 0], turn: [-Math.PI / 2, 0, 0], size: [W / 0.866, 1, rise / 1.5] });
+    [0.55, 0.95, 1.35].forEach(y => p                                       // lines between the planks
+      .add(box(W * 2 + 0.03, 0.035, D * 2 + 0.03), darkWood, { at: [0, y, 0] }));
+    [-1, 1].forEach(a => [-1, 1].forEach(b => p.add(box(0.17, top, 0.17), darkWood, { at: [a * W, top / 2 + 0.1, b * D] })));
+    p.add(box(W * 2 + 0.1, 0.13, D * 2 + 0.08), darkWood, { at: [0, top, 0] });
+
+    // roof: dark boards with a thick layer of snow
+    const slope = Math.atan2(rise, W), long = Math.hypot(rise, W) + 0.38;
+    [-1, 1].forEach(s => {
+      const x = s * (W / 2 + 0.1), y = top + rise / 2 - 0.04, turn = [0, 0, -s * slope];
+      p.add(box(long, 0.1, D * 2 + 0.5), darkWood, { at: [x, y, 0], turn })
+        .add(box(long + 0.04, 0.24, D * 2 + 0.6, 3, 1, 4), snow, { at: [x + s * 0.09, y + 0.14, 0], turn, rough: 0.07, vary: 0.05 });
+    });
+    p.add(box(0.5, 0.2, D * 2 + 0.56, 1, 1, 4), snow, { at: [0, top + rise + 0.12, 0], rough: 0.06, vary: 0.05 });
+
+    // chimney
+    const cx = side * 0.7, cz = -0.45;
+    p.add(box(0.46, 1.2, 0.46, 1, 4, 1), stone, { at: [cx, top + 1, cz], vary: 0.16 })
+      .add(box(0.58, 0.14, 0.58), 0x747a8e, { at: [cx, top + 1.6, cz] })
+      .add(box(0.3, 0.03, 0.3), 0x22222c, { at: [cx, top + 1.68, cz] });
+
+    // door with steps
+    p.add(box(0.84, 1.2, 0.1), darkWood, { at: [0, 0.75, D + 0.03] })
+      .add(box(0.66, 1.08, 0.1), 0x84502f, { at: [0, 0.72, D + 0.07] })
+      .add(Models.ball(0.045, 1), 0xe0b050, { at: [0.22, 0.72, D + 0.15] })
+      .add(box(1, 0.16, 0.45), stone, { at: [0, 0.08, D + 0.3] });
+
+    // windows all around, so their light can be seen from every side
+    const panes = Models.part(1);
+    const window_ = (x, y, z, turn, size = 1) => {
+      const out = new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn)), across = new THREE.Vector3(out.z, 0, -out.x);
+      const at = (o, a, up = 0) => [x + out.x * o + across.x * a, y + up, z + out.z * o + across.z * a];
+      const t = [0, turn, 0], s = 0.5 * size;
+      p.add(box(s + 0.14, s + 0.14, 0.08), darkWood, { at: at(0.02, 0), turn: t })
+        .add(box(0.045, s, 0.05), darkWood, { at: at(0.1, 0), turn: t })
+        .add(box(s, 0.045, 0.05), darkWood, { at: at(0.1, 0), turn: t })
+        .add(box(s + 0.2, 0.09, 0.16), snow, { at: at(0.1, 0, -s / 2 - 0.05), turn: t });
+      panes.add(box(s, s, 0.04), 0xffffff, { at: at(0.07, 0), turn: t, vary: 0 });
+    };
+    [-0.85, 0.85].forEach(x => { window_(x, 1, D, 0); window_(x * 0.75, 1, -D, Math.PI); });
+    [-0.5, 0.5].forEach(z => { window_(W, 1, z, Math.PI / 2); window_(-W, 1, z, -Math.PI / 2); });
+    window_(0, 2.12, D, 0, 0.75);
+    window_(0, 2.12, -D, Math.PI, 0.75);
+
+    // log pile
+    if (number % 3 !== 2) [[0, 0], [0.24, 0], [0.12, 0.2]].forEach(([z, y]) =>
+      p.add(Models.tube(0.12, 0.12, 0.9, 7), 0xa5734a, { at: [-side * (W + 0.2 + z), 0.14 + y, -0.3], turn: [Math.PI / 2, 0, 0], vary: 0.14 }));
+
+    house.add(p.mesh(this.stuff), panes.mesh(glass));
+    return { house, smoke: new THREE.Vector3(cx, top + 1.8, cz) };
+  },
+
+  // A fence through a list of [x, z] points
+  fence(scene, points) {
+    const p = Models.part(14);
+    points.forEach(([x, z], i) => {
+      p.add(this.box(0.17, 0.95, 0.17), this.wood, { at: [x, 0.47, z], turn: [0, i, 0], vary: 0.14 })
+        .add(this.box(0.22, 0.09, 0.22), this.snow, { at: [x, 0.98, z], turn: [0, i, 0] });
+      if (!i) return;
+      const [a, b] = points[i - 1], long = Math.hypot(x - a, z - b), turn = [0, -Math.atan2(z - b, x - a), 0];
+      [0.38, 0.72].forEach(y => p.add(this.box(long, 0.1, 0.07), this.wood, { at: [(x + a) / 2, y, (z + b) / 2], turn, vary: 0.14 }));
+    });
+    scene.add(p.mesh(this.stuff));
+  },
+
+  // Post with a hanging lantern. Returns the glass so it can be switched on
+  lampPost(x, z, glass, toward = 1) {
+    const post = new THREE.Group(), { box, wood, darkWood, snow } = this;
+    post.position.set(x, 0, z);
+    post.add(Models.part(16)
+      .add(Models.tube(0.07, 0.1, 2.1, 6), wood, { at: [0, 1.05, 0], vary: 0.12 })
+      .add(box(0.66, 0.09, 0.09), wood, { at: [0.24 * toward, 2.02, 0] })
+      .add(box(0.5, 0.06, 0.06), darkWood, { at: [0.15 * toward, 1.82, 0], turn: [0, 0, 0.8 * toward] })
+      .add(box(0.34, 0.07, 0.34), darkWood, { at: [0.46 * toward, 1.88, 0] })
+      .add(box(0.3, 0.05, 0.3), darkWood, { at: [0.46 * toward, 1.45, 0] })
+      .add(box(0.72, 0.08, 0.16), snow, { at: [0.22 * toward, 2.1, 0] })
+      .add(Models.ball(0.24, 1), snow, { size: [1.2, 0.5, 1.2], rough: 0.1 }).mesh(this.stuff));
+    const light = new THREE.Mesh(box(0.24, 0.36, 0.24), glass);
+    light.position.set(0.46 * toward, 1.66, 0);
+    post.add(light);
+    return post;
+  },
+
+  well() {
+    const { box, wood, darkWood, stone, snow } = this, p = Models.part(18);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) {
+      const a = (i + row * 0.5) / 9 * Math.PI * 2;
+      p.add(box(0.4, 0.22, 0.2), stone, { at: [Math.sin(a) * 0.55, 0.11 + row * 0.22, Math.cos(a) * 0.55], turn: [0, a, 0], vary: 0.16 });
+    }
+    p.add(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 10), 0x1c2a44, { at: [0, 0.5, 0] });
+    [-1, 1].forEach(s => p.add(box(0.11, 1.5, 0.11), wood, { at: [0.58 * s, 0.95, 0] })
+      .add(box(1.5, 0.07, 0.55), darkWood, { at: [0, 1.72, 0.2 * s], turn: [0.6 * s, 0, 0] })
+      .add(box(1.56, 0.14, 0.6, 4, 1, 2), snow, { at: [0, 1.81, 0.22 * s], turn: [0.6 * s, 0, 0], rough: 0.05 }));
+    p.add(Models.tube(0.06, 0.06, 1.2, 6), darkWood, { at: [0, 1.25, 0], turn: [0, 0, Math.PI / 2] })
+      .add(box(0.03, 0.4, 0.03), 0xd8c49a, { at: [0, 1.05, 0] })
+      .add(Models.tube(0.14, 0.11, 0.2, 7), wood, { at: [0, 0.8, 0] });
+    return p.mesh(this.stuff);
+  },
+
+  // Crystal tower: stone rings, and a golden holder for the five pieces
+  tower(runes) {
+    const { box, wood, darkWood, stone, snow } = this, group = new THREE.Group();
+    const p = Models.part(24)
+      .add(new THREE.CylinderGeometry(1.75, 1.85, 0.22, 10, 1), 0x7e859a, { at: [0, 0.11, 0], vary: 0.1 })
+      .add(new THREE.CylinderGeometry(1.5, 1.58, 0.22, 10, 1), stone, { at: [0, 0.33, 0], vary: 0.1 });
+    [[0.4, 1.28], [0.85, 1.2], [1.3, 1.13], [1.75, 1.06], [2.2, 1], [2.65, 0.97]].forEach(([y, r], row) => {
+      for (let i = 0; i < 9; i++) {                        // rows of stone blocks
+        const a = (i + row * 0.5) / 9 * Math.PI * 2;
+        p.add(box(r * 0.72, 0.43, 0.34), stone, { at: [Math.sin(a) * (r - 0.16), y + 0.25, Math.cos(a) * (r - 0.16)], turn: [0, a, 0], vary: 0.14 });
+      }
+    });
+    p.add(new THREE.CylinderGeometry(1.45, 1.02, 0.36, 10), wood, { at: [0, 3.2, 0], vary: 0.12 })
+      .add(new THREE.CylinderGeometry(1.5, 1.5, 0.14, 10), darkWood, { at: [0, 3.44, 0] })
+      .add(new THREE.CylinderGeometry(1.3, 1.36, 0.1, 10), snow, { at: [0, 3.55, 0], vary: 0.05 })
+      .add(new THREE.CylinderGeometry(0.72, 0.85, 0.3, 10), 0x7e859a, { at: [0, 3.7, 0], vary: 0.1 })
+      .add(new THREE.TorusGeometry(0.72, 0.08, 5, 15), 0xe0a84a, { at: [0, 3.86, 0], turn: [Math.PI / 2, 0, 0] });
+    for (let i = 0; i < 5; i++) {                          // claws that hold the crystal
+      const a = (i + 0.5) / 5 * Math.PI * 2;
+      p.add(new THREE.ConeGeometry(0.1, 0.75, 4), 0xe0a84a, { at: [Math.sin(a) * 0.86, 4.15, Math.cos(a) * 0.86], turn: [Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25] });
+    }
+    const gems = Models.part(2);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2;
+      gems.add(new THREE.OctahedronGeometry(0.15), 0xffffff, { at: [Math.sin(a) * 1.13, 1.9, Math.cos(a) * 1.13], size: [0.9, 1.8, 0.9], vary: 0.1 });
+    }
+    group.add(p.mesh(this.stuff), gems.mesh(runes));
+    return group;
+  },
+
+  // Arch gate. The top part is separate, so it can fade when Pip walks under it
+  gate(glass) {
+    const { box, wood, darkWood, stone, snow } = this, gate = new THREE.Group();
+    const p = Models.part(26), top = Models.part(27), lights = Models.part(1);
+    [-1, 1].forEach(s => {
+      p.add(box(0.95, 0.5, 0.95, 2, 1, 2), stone, { at: [1.8 * s, 0.25, 0], rough: 0.06, vary: 0.14 })
+        .add(Models.tube(0.27, 0.31, 3.5, 8), wood, { at: [1.8 * s, 2, 0], vary: 0.12 })
+        .add(Models.tube(0.34, 0.34, 0.13, 8), darkWood, { at: [1.8 * s, 1.2, 0] })
+        .add(Models.tube(0.34, 0.34, 0.13, 8), darkWood, { at: [1.8 * s, 2.9, 0] })
+        .add(box(0.34, 0.06, 0.34), darkWood, { at: [1.8 * s, 2.52, 0.5] })
+        .add(box(0.08, 0.08, 0.5), darkWood, { at: [1.8 * s, 2.6, 0.35] });
+      lights.add(box(0.26, 0.38, 0.26), 0xffffff, { at: [1.8 * s, 2.3, 0.5], vary: 0 });
+      top.add(box(0.16, 1, 0.16), darkWood, { at: [1.35 * s, 3.25, 0], turn: [0, 0, 0.8 * s] });
+    });
+    top.add(box(5, 0.34, 0.5, 5, 1, 1), wood, { at: [0, 3.8, 0], rough: 0.02, vary: 0.12 })
+      .add(box(4.3, 0.2, 0.34), darkWood, { at: [0, 3.35, 0] })
+      .add(box(5.1, 0.2, 0.66, 7, 1, 2), snow, { at: [0, 4.05, 0], rough: 0.04, vary: 0.05 })
+      .add(new THREE.OctahedronGeometry(0.26), 0x8fe4ff, { at: [0, 3.6, 0.3], size: [0.8, 1.3, 0.6], vary: 0.12 });
+    const beam = top.mesh(this.stuff.clone());
+    gate.add(p.mesh(this.stuff), beam, lights.mesh(glass));
+    return { gate, beam };
+  },
+
+  gateDoors() {
+    const p = Models.part(28);
+    for (let i = 0; i < 8; i++) p.add(this.box(0.35, 2.7 + (i % 2) * 0.16, 0.16), this.wood, { at: [-1.26 + i * 0.36, 1.4, 0], vary: 0.14 });
+    [0.8, 2.1].forEach(y => p.add(this.box(2.9, 0.18, 0.26), 0x5d6478, { at: [0, y, 0] }));
+    return p.add(new THREE.TorusGeometry(0.16, 0.04, 4, 9), 0xe0b050, { at: [0.25, 1.45, 0.16] })
+      .add(new THREE.TorusGeometry(0.16, 0.04, 4, 9), 0xe0b050, { at: [-0.25, 1.45, 0.16] }).mesh(this.stuff);
+  }
+};

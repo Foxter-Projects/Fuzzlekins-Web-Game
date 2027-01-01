@@ -301,6 +301,7 @@
     if (inVillage) {
       World.marker.rotation.y += dt * 2;
       World.moveElder(dt, clock.elapsedTime, me);
+      World.moveSmoke(clock.elapsedTime);
       World.fires.forEach((f, i) => f.scale.setScalar(1 + Math.sin(clock.elapsedTime * 9 + i) * 0.15));
       const fade = (parts, near) => parts.forEach(m => {
         m.material.transparent = true;

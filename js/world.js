@@ -6,34 +6,32 @@ const World = {
   fires: [],
   northTop: [],
   southTop: [],         // fades so it never hides Pip
+  // Lights that are dark after the theft and glow again when a crystal piece returns
+  glass: new THREE.MeshBasicMaterial({ color: 0x2b3650 }),
+  runes: new THREE.MeshBasicMaterial({ color: 0x3a4560, vertexColors: true }),
+  pools: Scenery.softLight(),
+
   build(scene) {
-    const mat = (color, glow) => new THREE.MeshLambertMaterial({
-      color, flatShading: true, emissive: glow || 0x000000 });
-    const snow = mat(0xcdd9ee), path = mat(0x8e95a8), wood = mat(0x8a5a3b),
-          stone = mat(0x8d93a6), leaf = mat(0x2f6b55), rock = mat(0x6d7794),
-          lamp = mat(0xffc766, 0xcc8833), crystal = mat(0x8fe4ff, 0x2a9fd0);
-    const add = (geo, m, x, y, z, parent = scene) => {
-      const mesh = new THREE.Mesh(geo, m);
+    const { box } = Scenery, { ball } = Models, snow = 0xc9d6ec, path = 0x969cae;
+    const block = (x, z, r) => this.obstacles.push({ x, z, r });
+    const place = (mesh, x, y, z, parent = scene) => {
       mesh.position.set(x, y, z);
       parent.add(mesh);
       return mesh;
     };
-    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-    const cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s);
-    const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
-    const block = (x, z, r) => this.obstacles.push({ x, z, r });
+    const pool = (x, z, size) => {                      // warm light on the snow
+      const p = place(new THREE.Mesh(new THREE.PlaneGeometry(size * 3.2, size * 3.2), this.pools), x, 0.075, z);
+      p.rotation.x = -Math.PI / 2;
+    };
 
     // Ground and roads
-    add(cyl(27, 27, 1, 48), snow, 0, -0.5, 0);
-    add(box(2.2, 0.04, 62), path, 0, 0.02, 0);          // main road
-    add(cyl(5, 5, 0.06, 24), path, 0, 0.03, 0);         // plaza
+    scene.add(Scenery.ground(96, 100, snow, 2.5));
+    const roads = Models.part(6)
+      .add(box(2.2, 0.04, 90, 2, 1, 70), path, { at: [0, 0.02, 0], vary: 0.06 })          // main road
+      .add(new THREE.CylinderGeometry(5, 5, 0.06, 24, 1), path, { at: [0, 0.03, 0], vary: 0.06 });   // plaza
 
     // A: crystal tower
-    add(cyl(1.1, 1.5, 3.2, 8), stone, 0, 1.6, 0);
-    add(cyl(1.4, 1.4, 0.35, 8), wood, 0, 3.35, 0);
-    this.crystal = add(new THREE.OctahedronGeometry(1), crystal, 0, 4.9, 0);
-    this.crystal.scale.set(0.8, 1.3, 0.8);
-    this.crystal.visible = false;                       // stolen!
+    scene.add(Scenery.tower(this.runes));
     const glow = new THREE.PointLight(0x66d4ff, 0, 12);
     glow.position.set(0, 5, 0);
     scene.add(glow);
@@ -41,91 +39,128 @@ const World = {
     this.pieces = [];                                   // recovered pieces, hidden at first
     for (let i = 0; i < 5; i++) {
       const a = i / 5 * Math.PI * 2;
-      const piece = add(new THREE.OctahedronGeometry(0.42), crystal, Math.sin(a) * 0.65, 4.2, Math.cos(a) * 0.65);
-      piece.scale.y = 1.7;
+      const piece = Models.part(30 + i).add(new THREE.OctahedronGeometry(0.4), 0x8fe4ff, { size: [0.9, 1.7, 0.9], vary: 0.14 }).mesh(Models.bright);
+      place(piece, Math.sin(a) * 0.5, 4.35, Math.cos(a) * 0.5);
       piece.visible = false;
       this.pieces.push(piece);
     }
-    block(0, 0, 1.7);
+    block(0, 0, 1.8);
 
     // H: six houses with their paths
-    [[-8.5,-8],[8.5,-8],[-11.5,0],[11.5,0],[-8.5,8.5],[8.5,8]].forEach(([x, z]) => {
+    const chimneys = [];
+    [[-8.5,-8],[8.5,-8],[-11.5,0],[11.5,0],[-8.5,8.5],[8.5,8]].forEach(([x, z], number) => {
       const len = Math.hypot(x, z), angle = Math.atan2(x, z);
-      add(box(1.2, 0.05, len), path, x / 2, 0.025, z / 2).rotation.y = angle;
-      const house = new THREE.Group();
+      roads.add(box(1.2, 0.05, len, 1, 1, 8), path, { at: [x / 2, 0.025, z / 2], turn: [0, angle, 0], vary: 0.06 });
+      const { house, smoke } = Scenery.house(number, this.glass);
       house.position.set(x, 0, z);
       house.rotation.y = angle + Math.PI;               // door faces the tower
       scene.add(house);
-      add(box(2.6, 1.8, 2.4), wood, 0, 0.9, 0, house);
-      add(cone(2.25, 1.5, 4), snow, 0, 2.55, 0, house).rotation.y = Math.PI / 4;
-      add(box(0.7, 1.1, 0.1), stone, 0, 0.55, 1.22, house);
-      add(box(0.45, 0.45, 0.1), lamp, -0.8, 1.05, 1.22, house);
-      add(box(0.45, 0.45, 0.1), lamp, 0.8, 1.05, 1.22, house);
-      block(x, z, 1.7);
+      house.updateMatrixWorld();
+      chimneys.push(house.localToWorld(smoke));
+      pool(x * (1 - 2 / len), z * (1 - 2 / len), 1.5);
+      block(x, z, 1.8);
 
-      if ((x === -11.5 && z === 0) || (x === 8.5 && z === 8)) {     // small fires
-        const flame = add(cone(0.45, 1.1, 5), mat(0xffa13d, 0xdd4a10), 0.4, 3.1, 0.3, house);
-        const light = new THREE.PointLight(0xff7a2a, 0.8, 7);
-        light.position.set(0, 0.3, 0);
-        flame.add(light);
-        this.fires.push(flame);
+      if (number === 2 || number === 5) {               // small fires on the roof
+        const fire = new THREE.Group();
+        fire.add(Models.part(4)
+          .add(new THREE.ConeGeometry(0.34, 1, 5), 0xff7a2a, { at: [0, 0.4, 0], vary: 0.1 })
+          .add(new THREE.ConeGeometry(0.2, 0.7, 5), 0xffd060, { at: [0.05, 0.3, 0.17], vary: 0.05 })
+          .add(new THREE.ConeGeometry(0.2, 0.6, 5), 0xff9a3a, { at: [-0.25, 0.2, 0.1], turn: [0, 0, 0.3], vary: 0.1 }).mesh(Models.bright));
+        fire.add(Models.part(4).add(ball(0.55, 1), 0x3a3035, { size: [1.2, 0.3, 1.1], rough: 0.2 }).mesh(Scenery.stuff));
+        const light = new THREE.PointLight(0xff7a2a, 0.9, 7);
+        light.position.y = 0.6;
+        fire.add(light);
+        place(fire, number === 2 ? -0.6 : 0.6, 2.5, 0.45, house);
+        this.fires.push(fire);
       }
     });
+    scene.add(roads.mesh(Scenery.stuff));
 
-    // Pine tree: used for T trees and the B forest ring
-    const pine = (x, z, s) => {
-      add(cyl(0.15 * s, 0.2 * s, 0.6 * s, 5), wood, x, 0.3 * s, z);
-      add(cone(0.9 * s, 1.4 * s, 6), leaf, x, 1.2 * s, z);
-      add(cone(0.65 * s, 1.1 * s, 6), leaf, x, 1.9 * s, z);
-      add(cone(0.3 * s, 0.45 * s, 6), snow, x, 2.45 * s, z);
-    };
+    // One little lamp still burns after the theft: a sign of hope
+    scene.add(Scenery.lampPost(-9, 1.5, new THREE.MeshBasicMaterial({ color: 0xffcf6b })));
+    block(-9, 1.5, 0.25);
+    [[-1.75, 7.2, 1], [1.75, -7.2, -1], [4.9, 2.1, -1], [-4.9, -2.1, 1]].forEach(([x, z, toward]) => {
+      scene.add(Scenery.lampPost(x, z, this.glass, toward));
+      pool(x + 0.46 * toward, z, 1.4);
+      block(x, z, 0.25);
+    });
+    place(Scenery.well(), -3.5, 0, 2.1).rotation.y = 0.5;
+    block(-3.5, 2.1, 0.85);
 
-    // T: eight small trees
-    [[-4.2,-10.2],[4.2,-10],[-8.5,-3.7],[9,-4],[-8.6,3.5],[8.6,3.5],[-4,9.5],[4.2,9.5]]
-      .forEach(([x, z]) => { pine(x, z, 1); block(x, z, 0.6); });
+    // smoke from the chimneys: three puffs for each house
+    this.chimneys = chimneys;
+    this.smoke = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.2, 0),
+      new THREE.MeshBasicMaterial({ color: 0xaab4cc, transparent: true, opacity: 0.55 }), chimneys.length * 3);
+    this.smoke.frustumCulled = false;
+    scene.add(this.smoke);
+    this.puff = new THREE.Object3D();
 
-    // B: forest and mountains, leaving the road open
+    // T: eight small trees, and B: forest and mountains, leaving the road open
+    const trees = [], peaks = [];
+    [[-4.2,-10.2],[4.2,-10],[-8.5,-3.7],[9,-4],[-8.6,3.9],[8.6,3.5],[-4,9.5],[4.2,9.5]]
+      .forEach(([x, z]) => { trees.push([x, z, 1]); block(x, z, 0.6); });
     for (let ring = 0; ring < 4; ring++) {
       const radius = 16.2 + ring * 2.4, count = 46 + ring * 6;
       for (let i = 0; i < count; i++) {
         const a = (i + ring * 0.5) / count * Math.PI * 2;
         const x = Math.sin(a) * radius, z = Math.cos(a) * radius;
-        if (Math.abs(x) < 2.6) continue;
-        if (ring === 3 && i % 3 === 0) {
-          add(cone(2.8, 6, 5), rock, x, 3, z);
-          add(cone(1.15, 2.45, 5), snow, x, 4.8, z);
-        } else pine(x, z, 1.2 + (i % 3) * 0.25);
+        if (Math.abs(x) < 2.9) continue;
+        if (ring === 3 && i % 3 === 0) peaks.push([x, z, 1 + (i % 2) * 0.2]);
+        else trees.push([x, z, 1.2 + (i % 3) * 0.25]);
       }
     }
+    Scenery.copies(scene, Scenery.pine(), trees);
+    Scenery.copies(scene, Scenery.mountain(), peaks);
+
+    // wooden fence all around the village, joined to the gates
+    [1, -1].forEach(side => {
+      const posts = [[1.95 * side, 15.3]];
+      for (let i = 0; i <= 26; i++) {
+        const a = 0.15 + i / 26 * (Math.PI - 0.3);
+        posts.push([Math.sin(a) * 14.1 * side, Math.cos(a) * 14.1]);
+      }
+      posts.push([1.95 * side, -15.3]);
+      Scenery.fence(scene, posts);
+    });
 
     // Village Elder, with a marker over his head
     const { model: elder, limbs } = Models.elder();
     elder.position.set(2.2, 0, 3);
     scene.add(elder);
     this.elderLimbs = limbs;
-    this.marker = add(new THREE.OctahedronGeometry(0.28), lamp, 0, 2.6, 0, elder);
+    this.marker = place(new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: 0xffd560 })), 0, 2.6, 0, elder);
     this.elder = elder;
     block(2.2, 3, 0.7);
 
     // F: arch gates (north and south)
     [-15.3, 15.3].forEach(z => {
-      add(box(0.6, 3.4, 0.7), wood, -1.7, 1.7, z);
-      add(box(0.6, 3.4, 0.7), wood, 1.7, 1.7, z);
-      const beam = add(box(4.6, 0.6, 0.9), wood.clone(), 0, 3.6, z);
-      const cap = add(box(4.8, 0.2, 1.1), snow.clone(), 0, 4, z);
-      if (z > 0) this.southTop = [beam, cap];
-      else {                                            // north doors start closed
-        this.northTop = [beam, cap];
-        this.doors = new THREE.Group();
-        scene.add(this.doors);
-        add(box(2.8, 2.8, 0.25), wood, 0, 1.4, z, this.doors);
-        add(box(2.9, 0.2, 0.35), stone, 0, 0.8, z, this.doors);
-        add(box(2.9, 0.2, 0.35), stone, 0, 2.1, z, this.doors);
+      const { gate, beam } = Scenery.gate(this.glass);
+      gate.position.z = z;
+      scene.add(gate);
+      if (z > 0) this.southTop = [beam];
+      else {
+        this.northTop = [beam];
+        this.doors = place(Scenery.gateDoors(), 0, 0, z);       // closed at first
       }
-      add(box(0.3, 0.4, 0.3), lamp, -1.7, 2.6, z + 0.5);
-      add(box(0.3, 0.4, 0.3), lamp, 1.7, 2.6, z + 0.5);
     });
+    this.setPieces(0);
+    this.moveSmoke(0);
   },
+
+  moveSmoke(time) {
+    this.chimneys.forEach((c, h) => {
+      for (let i = 0; i < 3; i++) {
+        const t = (time * 0.22 + i / 3 + h * 0.17) % 1;
+        this.puff.position.set(c.x + Math.sin(t * 5 + h) * 0.15 + t * 0.4, c.y + t * 1.7, c.z);
+        this.puff.rotation.set(t * 2, h, 0);
+        this.puff.scale.setScalar((0.5 + t * 1.1) * Math.min(1, (1 - t) * 3));
+        this.puff.updateMatrix();
+        this.smoke.setMatrixAt(h * 3 + i, this.puff.matrix);
+      }
+    });
+    this.smoke.instanceMatrix.needsUpdate = true;
+  },
+
   clamp(p, isPip) {
     const onExit = isPip && this.northOpen && p.z < -12 && Math.abs(p.x) < 1.6;
     const d = Math.hypot(p.x, p.z);
@@ -151,6 +186,10 @@ const World = {
   setPieces(count) {
     this.pieces.forEach((p, i) => { p.visible = i < count; });
     this.glow.intensity = count * 0.25;
+    const lit = count > 0;                // windows, lamps and tower stones wake up too
+    this.glass.color.set(lit ? 0xffcf6b : 0x2b3650);
+    this.runes.color.set(lit ? 0x7fdcff : 0x3a4560);
+    this.pools.visible = lit;
   },
   putOutFires() {
     this.fires.forEach(f => { f.visible = false; });
