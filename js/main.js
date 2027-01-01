@@ -52,6 +52,7 @@
   let scene = village;
   let hasWand = false, busy = false, complete = false, current = 1;
   let checkpoint = 0;                 // level 4: 1 = Stump Hulk, 2 = Snag
+  let blockHint = false;              // told the player how to push
   let carrying = false;               // Pip has a piece to bring to the Elder
   const target = Player.model.position.clone();
 
@@ -84,7 +85,7 @@
     talk.hidden = true;
     again.hidden = true;
     if (!carrying && World.pieces[0].visible) {
-      Dialogue.start(story.restored, offerMap);
+      Dialogue.start(story.restored, nextChapter);
       return;
     }
     if (carrying) {
@@ -93,9 +94,9 @@
         World.marker.visible = false;
         World.setPieces(1);
         Sound.play('win');
-        Save.set({ pieces: 1, carrying: false });
+        Save.set({ pieces: 1, carrying: false, reached: Math.max(5, Save.data.reached) });
         setQuest('Chapter 1 complete! 1 of 5 pieces found');
-        Dialogue.start(story.restored, offerMap);
+        Dialogue.start(story.restored, nextChapter);
       });
       return;
     }
@@ -133,6 +134,14 @@
     }
   }
 
+  // After a piece is home, the north gate leads to the next area
+  const nextLevel = () => levels[Save.data.pieces * 4 + 1] ? Save.data.pieces * 4 + 1 : 1;
+  function nextChapter() {
+    if (!World.northOpen) { World.openNorthGate(); Sound.play('open'); }
+    setQuest('Take the north gate to the Frozen Lake');
+    offerMap();
+  }
+
   function offerMap() {
     again.textContent = 'Level Map';
     again.hidden = false;
@@ -142,7 +151,7 @@
     const level = levels[number];
     current = number;
     el('title').textContent = level.name;
-    if (!level.arena || !checkpoint) Sound.music('forest');
+    if (!level.arena || !checkpoint) Sound.music(level.ice ? 'lake' : 'forest');
     const count = (lit, all) => setQuest(lit === all
       ? 'The path is open. Keep going!'
       : level.beam ? 'Spark the mirrors to guide the light'
@@ -159,6 +168,8 @@
     complete = false;
     again.hidden = true;
     el('hint').hidden = true;
+    el('reset').hidden = !Forest.blocks.length;
+    blockHint = false;
     if (level.arena) setQuest('Follow the path to the clearing');
     else count(0, level.beam ? 1 : level.lanterns.length);
     Combat.start({
@@ -192,6 +203,7 @@
       checkpoint = 0;
       Save.set({ at: number, reached: Math.max(number, Save.data.reached) });
       startLevel(number);
+      if (story['level' + number]) Dialogue.start(story['level' + number]);
     });
   }
 
@@ -207,6 +219,7 @@
       Player.model.rotation.y = 0;
       target.copy(Player.model.position);
       World.closeNorthGate();
+      el('reset').hidden = true;
       Sound.music('calm');
       World.putOutFires();
       World.setPieces(Save.data.pieces);
@@ -217,10 +230,7 @@
       el('hint').hidden = true;
       Save.set({ at: 'village', carrying });
       if (carrying) setQuest('Bring the piece to the Village Elder');
-      else {
-        setQuest(`${Save.data.pieces} of 5 pieces found`);
-        offerMap();
-      }
+      else nextChapter();
     });
   }
 
@@ -238,6 +248,10 @@
   }
 
   talk.addEventListener('click', talkToElder);
+  el('reset').addEventListener('click', () => {
+    el('reset').blur();
+    if (!busy && !complete && !Dialogue.open && !Menu.open) Forest.resetBlocks();
+  });
   addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'e' && !talk.hidden && !Dialogue.open) talkToElder();
   });
@@ -295,6 +309,7 @@
     const me = Player.model.position, elder = World.elder.position;
     const inVillage = scene === village;
     const frozen = busy || complete || Dialogue.open;
+    if (frozen || Combat.rooted > 0) Player.slide.x = Player.slide.z = 0;
     Player.update(dt, frozen || Combat.rooted > 0 ? { x: 0, z: 0 } : Controls.read());
     if (!busy) Combat.update(dt);
 
@@ -310,7 +325,7 @@
       });
       fade(World.southTop, me.z > 8);
       fade(World.northTop, me.z < -12);
-      if (!busy && World.northOpen && me.z < -16.5) goTo(1);
+      if (!busy && World.northOpen && me.z < -16.5) goTo(nextLevel());
     } else if (Forest.arena) {
       if (!busy && !checkpoint && me.z < Forest.arena.z + Forest.arena.radius - 2) startBoss(1, true);
       const piece = Forest.piece;
@@ -328,17 +343,23 @@
       }
     } else if (!complete && !busy && me.z < Forest.goal - 2) {
       complete = true;
+      el('reset').hidden = true;
       Combat.stop();
       Sound.play('win');
       const more = levels[current + 1];
       if (more) Save.set({ at: current + 1, reached: Math.max(current + 1, Save.data.reached) });
       setQuest(`Level ${current} complete!` + (more ? '' : ` Level ${current + 1} comes next.`));
-      again.textContent = more ? `Play level ${current + 1}` : `Play level ${current} again`;
+      again.textContent = more ? `Play level ${current + 1}` : 'Play again';
       again.hidden = false;
     }
 
     if (!inVillage) Forest.animate(dt, clock.elapsedTime);
     Effects.update(dt, scene);
+
+    if (!inVillage && !blockHint && !frozen && Combat.active && Forest.blocks.some(b => Math.hypot(b.x - me.x, b.z - me.z) < 4)) {
+      blockHint = true;
+      Combat.say('Walk into the ice block to push it');
+    }
 
     target.lerp(me, 1 - Math.pow(0.002, dt));
     camera.position.copy(target).add(offset);

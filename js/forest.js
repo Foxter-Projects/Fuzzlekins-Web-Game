@@ -1,14 +1,15 @@
-// Pine Forest levels, built from data/levels.json
+// Pine Forest and Frozen Lake levels, built from data/levels.json
 const Forest = {
   build(level, onProgress) {
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x121a30);
-    scene.fog = new THREE.Fog(0x121a30, 22, 42);
+    const lake = !!level.ice, night = lake ? 0x162a47 : 0x121a30;
+    scene.background = new THREE.Color(night);
+    scene.fog = new THREE.Fog(night, 22, 42);
     scene.add(new THREE.HemisphereLight(0xaec4ff, 0x3a3860, 0.85));
 
     const mat = (color, glow) => new THREE.MeshLambertMaterial({
       color, flatShading: true, emissive: glow || 0x000000 });
-    const wood = mat(0x7a4d33), thorn = mat(0x4a2d55);
+    const wood = mat(0x7a4d33), thorn = lake ? mat(0x86cdea, 0x1f4a66) : mat(0x4a2d55);
     const add = (geo, m, x, y, z, parent = scene) => {
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(x, y, z);
@@ -27,23 +28,33 @@ const Forest = {
     this.road = level.road;                 // bends: [[z, x], ...] from south to north
     this.locked = false;
     this.piece = null;
+    this.ice = level.ice || null;           // frozen parts: [[south, north], ...]
+    this.islands = (level.snow || []).map(([x, z, r]) => [x + this.center(z), z, r]);
+    Player.slide.x = Player.slide.z = 0;
 
     const land = Scenery.ground(90, length + 44, 0xc3d1ea, 2.5);
     land.position.z = -length / 2;
     scene.add(land);
+    if (this.ice) {
+      const middle = this.center(-length / 2);
+      Scenery.ice(scene, [middle - 26, middle + 26], [-length - 12, 8], (x, z) => this.iceDepth(x, z));
+    }
     Scenery.gravel(scene, this.roadSides(), [-length - 12, 8], (x, z) => {
+      if (this.ice && (this.iceDepth(x, z) > -0.3 || this.islands.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1))) return -9;
       const road = 1.3 - Math.abs(x - this.center(z)) / Math.hypot(1, this.slope(z));
       return this.room ? Math.max(road, this.room.radius - 1.5 - Math.hypot(x - this.center(this.room.z), z - this.room.z)) : road;
     });
 
     // walls of trees on both sides, drawn together so phones stay fast
-    const wallTrees = [];
+    const wallTrees = [], heaps = [], dry = (x, z) => !this.ice || this.iceDepth(x, z) < -0.6;
+    const plant = (x, z, size) => { if (dry(x, z)) wallTrees.push([x, z, size]); };
     for (let z = 9, i = 0; z > -length - 12; z -= 1.6, i++) {
       const middle = this.center(z), edge = this.width(z);
       [-1, 1].forEach(side => {
-        wallTrees.push([middle + side * (edge + 1.1 + (i % 2) * 0.6), z, 1.3 + (i % 3) * 0.2]);
-        wallTrees.push([middle + side * (edge + 3.5 - (i % 2) * 0.5), z - 0.8, 1.7]);
-        wallTrees.push([middle + side * (edge + 5.8 + (i % 2) * 0.5), z, 1.9]);
+        if (!dry(middle + side * (edge + 1.1), z)) heaps.push([middle + side * (edge + 0.9), z, 0.9 + (i % 3) * 0.15]);      // open lake
+        plant(middle + side * (edge + 1.1 + (i % 2) * 0.6), z, 1.3 + (i % 3) * 0.2);
+        plant(middle + side * (edge + 3.5 - (i % 2) * 0.5), z - 0.8, 1.7);
+        plant(middle + side * (edge + 5.8 + (i % 2) * 0.5), z, 1.9);
       });
     }
     // In levels.json, x is counted from the middle of the road, so things follow the bends
@@ -53,6 +64,19 @@ const Forest = {
     rocks.forEach(([x, z]) => this.obstacles.push({ x, z, r: 0.95 }));
     Scenery.copies(scene, Scenery.pine(), wallTrees);
     if (rocks.length) Scenery.copies(scene, Scenery.rock(), rocks.map(([x, z]) => [x, z, 1]));
+
+    if (heaps.length) Scenery.copies(scene, Scenery.snowHeap(), heaps);
+    if (level.reeds) Scenery.copies(scene, Scenery.reeds(), onRoad(level.reeds).map(([x, z]) => [x, z, 1]));
+    this.iceRocks = onRoad(level.iceRocks).map(([x, z]) => ({ x, z, r: 0.8 }));
+    this.obstacles.push(...this.iceRocks);
+    if (this.iceRocks.length) Scenery.copies(scene, Scenery.iceRock(), this.iceRocks.map(o => [o.x, o.z, 1]));
+    this.blocks = onRoad(level.blocks).map(([x, z]) => {
+      const mesh = Scenery.iceBlock(), block = { x, z, r: 0.85, half: 0.75, home: [x, z], vx: 0, vz: 0, pushed: 0, mesh };
+      mesh.position.set(x, 0, z);
+      scene.add(mesh);
+      this.obstacles.push(block);
+      return block;
+    });
 
     onRoad(level.lanterns).forEach(([x, z]) => {
       scene.add(Models.part(12)
@@ -150,8 +174,97 @@ const Forest = {
   beamCore: new THREE.MeshBasicMaterial({ color: 0xffffff }),
   beamGlow: new THREE.MeshBasicMaterial({ color: 0x45bfff, transparent: true, opacity: 0.38, depthWrite: false }),
 
+  // ---------- ice ----------
+
+  // How far a spot is from the edge of the ice: above 0 = on the ice
+  iceDepth(x, z) {
+    const wave = Math.sin(x * 0.55 + z * 0.2) * 0.5 + Math.sin(x * 1.3) * 0.25;
+    let depth = Math.max(...this.ice.map(([south, north]) => Math.min(south - z, z - north) + wave));
+    this.islands.forEach(([ix, iz, r]) => {
+      const a = Math.atan2(x - ix, z - iz);
+      depth = Math.min(depth, Math.hypot(x - ix, z - iz) - r * (1 + Math.sin(a * 3 + iz) * 0.1));
+    });
+    return depth;
+  },
+  onIce(x, z) { return !!this.ice && this.iceDepth(x, z) > 0; },
+
+  // Ice rocks and blocks stop Pip's light
+  inIce(x, z) {
+    return this.iceRocks.some(o => Math.hypot(x - o.x, z - o.z) < 0.7) ||
+      this.blocks.some(b => Math.abs(x - b.x) < b.half && Math.abs(z - b.z) < b.half);
+  },
+  clear(a, b) {
+    if (!this.iceRocks.length && !this.blocks.length) return true;
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.3);
+    for (let i = 1; i < steps; i++) if (this.inIce(a.x + (b.x - a.x) * i / steps, a.z + (b.z - a.z) * i / steps)) return false;
+    return true;
+  },
+
+  // Pip walks into a block: it creeps over snow, and shoots away on ice
+  push(p, move, dt) {
+    this.blocks.forEach(b => {
+      const dx = b.x - p.x, dz = b.z - p.z, side = Math.abs(dx) > Math.abs(dz);
+      const way = side ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+      const near = Math.max(Math.abs(dx), Math.abs(dz)) < b.half + 0.55 && Math.min(Math.abs(dx), Math.abs(dz)) < 0.7;
+      if (!near || b.vx || b.vz || move.x * way[0] + move.z * way[1] < 0.55) { b.pushed = 0; return; }
+      b.pushed += dt;
+      if (b.pushed < 0.15) return;
+      if (this.onIce(b.x, b.z)) {
+        if (!this.fits(b, b.x + way[0] * 0.15, b.z + way[1] * 0.15)) return;
+        b.vx = way[0] * 6; b.vz = way[1] * 6;
+        Sound.play('skate');
+        return;
+      }
+      this.moveBlock(b, way[0] * 2 * dt, way[1] * 2 * dt);
+      b.noise = (b.noise || 0) - dt;
+      if (b.noise <= 0) { b.noise = 0.3; Sound.play('push'); }
+    });
+  },
+
+  fits(b, x, z) {
+    if (Math.abs(x - this.center(z)) > this.width(z) - 0.6 || z < this.goal + 1.5 || z > 3) return false;
+    return !this.obstacles.some(o => {
+      if (o === b) return false;
+      if (o.half) return Math.abs(x - o.x) < b.half + o.half && Math.abs(z - o.z) < b.half + o.half;
+      const nx = Math.max(-b.half, Math.min(b.half, o.x - x)), nz = Math.max(-b.half, Math.min(b.half, o.z - z));
+      return Math.hypot(o.x - x - nx, o.z - z - nz) < o.r;
+    });
+  },
+
+  moveBlock(b, dx, dz) {
+    if (!this.fits(b, b.x + dx, b.z + dz)) return false;
+    b.x += dx; b.z += dz;
+    b.mesh.position.set(b.x, 0, b.z);
+    return true;
+  },
+
+  slideBlocks(dt) {
+    this.blocks.forEach(b => {
+      if (!b.vx && !b.vz) return;
+      Effects.dust(b.x - Math.sign(b.vx) * 0.7, b.z - Math.sign(b.vz) * 0.7, 0.09);
+      [...Combat.foes].forEach(f => {                    // enemies in the way get knocked
+        const e = f.model.position;
+        if (f.hitTime <= 0 && Math.abs(e.x - b.x) < 1.25 && Math.abs(e.z - b.z) < 1.25) { f.stun = 1; Combat.damage(f, 1); }
+      });
+      const went = this.moveBlock(b, b.vx * dt, b.vz * dt);
+      if (!went) { Effects.chips(b.x + Math.sign(b.vx) * 0.75, b.z + Math.sign(b.vz) * 0.75); Sound.play('thud'); }
+      if (!went || !this.onIce(b.x, b.z)) b.vx = b.vz = b.pushed = 0;       // snow stops it
+    });
+  },
+
+  resetBlocks() {
+    this.blocks.forEach(b => {
+      Effects.chips(b.x, b.z);
+      [b.x, b.z] = b.home;
+      b.vx = b.vz = b.pushed = 0;
+      b.mesh.position.set(b.x, 0, b.z);
+    });
+    Sound.play('thud');
+  },
+
   // Flames, and sparkles that drift along the beam
   animate(dt, time) {
+    if (!Dialogue.open) this.slideBlocks(dt);
     this.lanterns.forEach(l => { if (l.flame) Effects.burn(l.flame, dt); });
     if (!this.light) return;
     this.beamGlow.opacity = 0.36 + Math.sin(time * 3) * 0.07;

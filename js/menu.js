@@ -2,7 +2,7 @@
 const Menu = {
   open: true,
   stack: [],          // screens on top of each other, so Back works
-  lastLevel: 4,       // highest level built so far
+  lastLevel: 5,       // highest level built so far
   // where each level sits on map.jpg, in % from the left and top
   spots: [
     [35, 96.8], [51, 91.9], [59.5, 86.6], [47, 81.8],          // Pine Forest
@@ -65,7 +65,7 @@ const Menu = {
     this.spots.forEach(([x, y], i) => {
       const n = i + 1, open = n <= reached, b = document.createElement('button');
       b.className = 'spot' + (open ? '' : ' locked') + (n % 4 ? '' : ' boss') +
-        (n === reached && !Save.data.pieces ? ' now' : '');
+        (n === reached ? ' now' : '');
       b.style.left = x + '%';
       b.style.top = y + '%';
       b.textContent = open ? n : '';

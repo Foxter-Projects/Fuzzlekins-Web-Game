@@ -143,11 +143,11 @@ const Combat = {
     else this.spark();
   },
 
-  // Closest enemy first, then the closest lantern or mirror
+  // Closest enemy first, then the closest lantern or mirror. Ice stops the light.
   aim() {
     const p = Player.model.position;
     const nearest = (list, range) => list
-      .filter(v => p.distanceTo(v) < range)
+      .filter(v => p.distanceTo(v) < range && (!this.area.clear || this.area.clear(p, v)))
       .sort((a, b) => p.distanceTo(a) - p.distanceTo(b))[0];
     return nearest(this.foes.filter(f => !f.shielded).map(f => f.model.position), 9) ||
       nearest(this.targets().map(t => t.position), 8);
@@ -271,6 +271,38 @@ const Combat = {
     else if (d < 4.5) step(-1);
   },
 
+  // Frost Skitter: lines up, shows orange arrows, then dashes straight ahead and slides past
+  skate(f, d, dx, dz, dt) {
+    const e = f.model.position, size = f.stats.size, long = 7.5;
+    f.lane.visible = false;
+    if (f.dash > 0) {
+      f.dash -= dt;
+      const fast = 13 * Math.min(1, f.dash / 0.3);         // slows down at the end
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      e.x += f.wayX * fast * dt;
+      e.z += f.wayZ * fast * dt;
+      f.strike = 0.1;
+      Effects.dust(e.x, e.z);
+      if (d < 0.95 && fast > 4 && this.safe <= 0) this.hurt();
+      if (f.dash <= 0) f.rest = 1.3;
+    } else if (f.windup > 0) {
+      f.windup -= dt;
+      if (f.windup > 0.45) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); }       // then the direction is fixed
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      f.lane.visible = true;
+      f.lane.scale.set(1 / size, 1, long / size * Math.min(1, (0.9 - f.windup) / 0.35));
+      if (f.windup <= 0) { f.dash = 0.75; Sound.play('skate'); f.lane.visible = false; }
+    } else if (d < 7 && f.rest <= 0 && (!this.area.clear || this.area.clear(e, Player.model.position))) {
+      f.windup = 0.9;
+      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1);
+      Sound.play('warn');
+    } else {
+      const way = d > 5.5 ? 1 : d < 2.5 ? -0.7 : 0;
+      e.x += dx / (d || 1) * f.stats.speed * way * dt;
+      e.z += dz / (d || 1) * f.stats.speed * way * dt;
+    }
+  },
+
   move(f, dt) {
     const e = f.model.position, p = Player.model.position;
     const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
@@ -286,6 +318,8 @@ const Combat = {
     }
     if (f.stun > 0) {
       f.stun -= dt;
+      f.dash = 0;
+      if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
     } else if (f.stats.slammer || f.stats.caster) {
       f.model.rotation.z = 0;
@@ -295,6 +329,9 @@ const Combat = {
       };
       if (f.stats.slammer) this.slam(f, d, step, dt);
       else this.cast(f, d, step, dt);
+    } else if (f.stats.dasher) {
+      f.model.rotation.z = 0;
+      this.skate(f, d, dx, dz, dt);
     } else if (f.stats.shooter) {
       f.model.rotation.z = 0;
       if (f.windup > 0) {                  // grows before it shoots
@@ -331,6 +368,11 @@ const Combat = {
     });
     this.area.obstacles.forEach(o => {
       const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), min = o.r + 0.4;
+      if (od < min && f.dash > 0 && f.wayX * ox + f.wayZ * oz < -0.5 * od) {       // crashed into something
+        f.dash = 0; f.stun = 1; f.rest = 1;
+        Effects.chips(e.x, e.z);
+        Sound.play('thud');
+      }
       if (od < min && od > 0) { e.x = o.x + ox / od * min; e.z = o.z + oz / od * min; }
     });
     this.area.clamp(e, false);
@@ -447,9 +489,10 @@ const Combat = {
       const near = (v, size = 1) => Math.hypot(at.x - v.x, at.z - v.z) < 0.7 * Math.max(1, size);
       const foe = this.foes.find(f => near(f.model.position, f.stats.size));
       const target = this.targets().find(t => near(t.position));
-      if (foe || target || b.life <= 0) {
+      const ice = !foe && !target && this.area.inIce && this.area.inIce(at.x, at.z);
+      if (foe || target || ice || b.life <= 0) {
         this.scene.remove(b.mesh);
-        Effects.land(b.mesh, !!(foe || target));
+        Effects.land(b.mesh, !!(foe || target || ice));
         this.bolts.splice(i, 1);
         if (foe) this.damage(foe, 1);
         else if (target) this.area.hit(target);

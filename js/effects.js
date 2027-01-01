@@ -237,6 +237,34 @@ const Effects = {
     this.shake = 0.3;
   },
 
+  // Orange arrows that show where a Frost Skitter will dash
+  lane(model) {
+    if (!this.arrows) {
+      const points = [];
+      for (let i = 0; i < 5; i++) {                     // five arrow heads, 1 long in total
+        const z = i * 0.2 + 0.02, tip = z + 0.17, a = 0.42, t = 0.09;
+        points.push(-a, 0, z, 0, 0, tip - t, 0, 0, tip, -a, 0, z, 0, 0, tip, -a, 0, z + t);
+        points.push(a, 0, z, 0, 0, tip, 0, 0, tip - t, a, 0, z, a, 0, z + t, 0, 0, tip);
+      }
+      this.arrows = new THREE.BufferGeometry();
+      this.arrows.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      this.arrowLook = new THREE.MeshBasicMaterial({ color: 0xff7a1f, side: THREE.DoubleSide });
+    }
+    const lane = new THREE.Mesh(this.arrows, this.arrowLook);
+    lane.position.y = 0.16;
+    lane.visible = false;
+    model.add(lane);
+    return lane;
+  },
+
+  // Ice dust behind skates, sliding feet and sliding blocks
+  dust(x, z, size = 0.07) {
+    this.bit(this.shards, { x, y: 0.12, z }, { color: Math.random() < 0.5 ? 0xffffff : 0xbfeaff, size, life: 0.35, spread: 0.15, push: 0.8, rise: 0.9, fall: 4 });
+  },
+  chips(x, z) {
+    this.burst({ x, y: 0.5, z }, 14, { color: [0xffffff, 0x9adcf7, 0x74c4ea], size: 0.12, push: 3, lift: 2.5, life: 0.5, fall: 10 });
+  },
+
   // Orange warning ring with cracks that spread until the roots come out
   trap(x, z) {
     const group = new THREE.Group(), ring = this.shapes.ring.clone(), cracks = this.shapes.cracks.clone();

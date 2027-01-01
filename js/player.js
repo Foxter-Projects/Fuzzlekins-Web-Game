@@ -2,9 +2,11 @@
 const Player = {
   speed: 5.5,
   radius: 0.5,
+  slide: { x: 0, z: 0 },      // how fast he is moving right now
   castTime: 0,        // seconds left of raising the wand
   create(scene) {
     const { model, limbs } = Models.pip();
+    model.scale.setScalar(Models.fuzzlekinSize);
     model.position.set(0, 0, 12.5);      // south gate
     model.rotation.y = Math.PI;          // facing the village
     scene.add(model);
@@ -22,18 +24,34 @@ const Player = {
   },
   update(dt, move) {
     const p = this.model.position;
-    const amount = Math.hypot(move.x, move.z);
+    const amount = Math.hypot(move.x, move.z), v = this.slide;
+    const onIce = this.area.onIce && this.area.onIce(p.x, p.z);
+    const grip = onIce ? 1 - Math.exp(-dt * (amount > 0.05 ? 2.6 : 1.5)) : 1;      // on ice he speeds up and stops slowly
+    v.x += (move.x * this.speed - v.x) * grip;
+    v.z += (move.z * this.speed - v.z) * grip;
+    if (Math.hypot(v.x, v.z) < 0.15 && amount <= 0.05) v.x = v.z = 0;
+    p.x += v.x * dt;
+    p.z += v.z * dt;
+    const fromX = p.x, fromZ = p.z;
+    if (onIce && Math.hypot(v.x - move.x * this.speed, v.z - move.z * this.speed) > 2.5 && Math.random() < dt * 30) Effects.dust(p.x, p.z);
+    if (this.area.push) this.area.push(p, move, dt);
     if (amount > 0.05) {
-      p.x += move.x * this.speed * dt;
-      p.z += move.z * this.speed * dt;
       this.model.rotation.y = Math.atan2(move.x, move.z);
-      this.walk += dt * 12;
+      this.walk += dt * 14;
     }
     this.area.obstacles.forEach(o => {       // slide around solid things
+      if (o.half) {                          // square ice block
+        const dx = p.x - o.x, dz = p.z - o.z, min = o.half + this.radius * 0.8;
+        if (Math.abs(dx) >= min || Math.abs(dz) >= min) return;
+        if (Math.abs(dx) > Math.abs(dz)) p.x = o.x + Math.sign(dx) * min; else p.z = o.z + (Math.sign(dz) || 1) * min;
+        return;
+      }
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + this.radius;
       if (d < min && d > 0) { p.x = o.x + dx / d * min; p.z = o.z + dz / d * min; }
     });
     this.area.clamp(p, true);
+    if (dt && Math.abs(p.x - fromX) > 0.001) v.x *= 0.5;      // bumping into things stops the slide
+    if (dt && Math.abs(p.z - fromZ) > 0.001) v.z *= 0.5;
     this.animate(dt, amount > 0.05 ? 1 : 0);
   },
   animate(dt, walking) {

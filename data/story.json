@@ -1,4 +1,18 @@
 {
+  "level5": [
+    {
+      "who": "Pip",
+      "text": "The Frozen Lake... I was sitting here when it all began."
+    },
+    {
+      "who": "Pip",
+      "text": "The ice is slippery. Snow will give me grip."
+    },
+    {
+      "who": "Pip",
+      "text": "Something is skating out there. When I see orange arrows, I must step aside!"
+    }
+  ],
   "intro": [
     {
       "who": "Pip",
@@ -130,7 +144,7 @@
     },
     {
       "who": "Elder",
-      "text": "Puff took the next piece to the Frozen Lake. Rest first, Pip."
+      "text": "Puff took the next piece to the Frozen Lake. The north gate will lead you there."
     }
   ]
 }

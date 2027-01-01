@@ -8,6 +8,8 @@ const Save = {
     try {
       const saved = JSON.parse(localStorage.getItem(this.key));
       if (saved) Object.assign(this.data, saved);
+      // bringing a piece home opens the next chapter, also for games saved before it existed
+      if (this.data.pieces) this.data.reached = Math.max(this.data.reached, this.data.pieces * 4 + 1);
     } catch (err) { /* no saved game, or private mode */ }
   },
 

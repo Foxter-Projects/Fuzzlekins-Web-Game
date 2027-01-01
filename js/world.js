@@ -129,6 +129,7 @@ const World = {
 
     // Village Elder, with a marker over his head
     const { model: elder, limbs } = Models.elder();
+    elder.scale.setScalar(Models.fuzzlekinSize);
     elder.position.set(2.2, 0, 3);
     scene.add(elder);
     this.elderLimbs = limbs;

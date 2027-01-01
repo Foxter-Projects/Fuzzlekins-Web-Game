@@ -5,7 +5,7 @@ const Sound = {
   last: {},
   // makes short or soft effects as easy to hear as the others
   loud: { tap: 2.5, talkFoe: 2, spark: 1.7, flash: 2.2, hit: 4.5, blocked: 5, poof: 2.8, hurt: 4.5, throw: 6,
-    warn: 2.5, roots: 4, slam: 2, shield: 2.2, mirror: 2.5 },
+    skate: 3, push: 4, thud: 2, warn: 2.5, roots: 4, slam: 2, shield: 2.2, mirror: 2.5 },
   boost: 1,
 
   init() {
@@ -122,6 +122,9 @@ const Sound = {
     warn: s => { s.note(300, 300, 0.1, { type: 'square', volume: 0.1 }); s.note(300, 300, 0.1, { type: 'square', volume: 0.1, wait: 0.16 }); },
     roots: s => { s.note(110, 180, 0.3, { type: 'sawtooth', volume: 0.2 }); s.puff(0.25, 500, { volume: 0.4 }); },
     slam: s => { s.note(130, 38, 0.5, { volume: 0.8 }); s.puff(0.45, 320, { volume: 0.8 }); },
+    skate: s => { s.puff(0.45, 3200, { volume: 0.35, type: 'bandpass' }); s.note(900, 1900, 0.3, { type: 'triangle', volume: 0.1 }); },
+    push: s => s.puff(0.3, 900, { volume: 0.4, type: 'bandpass' }),
+    thud: s => { s.note(190, 70, 0.18, { volume: 0.5 }); s.puff(0.12, 900, { volume: 0.4 }); s.note(1900, 1300, 0.12, { type: 'triangle', volume: 0.08 }); },
     shield: s => { s.note(200, 640, 0.5, { type: 'triangle', volume: 0.25 }); s.note(302, 966, 0.5, { type: 'triangle', volume: 0.15 }); },
     shatter: s => s.chime([1568, 1175, 1976, 1318], 0.05, { volume: 0.17 }),
     lantern: s => s.chime([659, 880, 1109], 0.08),
@@ -150,6 +153,9 @@ const Sound = {
     forest: { step: 0.31, lead: 'triangle', volume: 0.2, chords: [[38, 50, 57], [38, 50, 53], [34, 46, 53], [36, 48, 55]],
       melody: [0, 0, 69, 0, 0, 74, 0, 0, 0, 0, 77, 0, 76, 0, 0, 0, 0, 0, 74, 0, 0, 70, 0, 0, 72, 0, 0, 0, 67, 0, 0, 0,
                0, 0, 69, 0, 0, 74, 0, 77, 0, 0, 81, 0, 0, 0, 0, 0, 0, 79, 0, 77, 0, 0, 74, 0, 0, 0, 72, 0, 0, 0, 0, 0] },
+    lake: { step: 0.34, lead: 'sine', volume: 0.28, chords: [[45, 57, 64], [41, 53, 60], [48, 55, 64], [43, 55, 62]],
+      melody: [88, 0, 0, 84, 0, 0, 83, 0, 0, 0, 81, 0, 0, 0, 0, 0, 84, 0, 0, 79, 0, 0, 76, 0, 0, 0, 79, 0, 74, 0, 0, 0,
+               88, 0, 0, 84, 0, 0, 83, 0, 81, 0, 0, 0, 77, 0, 0, 0, 79, 0, 0, 84, 0, 0, 83, 0, 0, 0, 79, 0, 0, 0, 0, 0] },
     boss: { step: 0.2, lead: 'triangle', volume: 0.22, drive: true, chords: [[40, 52, 59], [40, 52, 55], [36, 48, 55], [35, 47, 54]],
       melody: [76, 0, 0, 75, 76, 0, 71, 0, 0, 0, 67, 0, 71, 0, 0, 0, 72, 0, 0, 71, 72, 0, 67, 0, 69, 0, 66, 0, 63, 0, 0, 0,
                76, 0, 0, 75, 76, 0, 79, 0, 0, 0, 78, 0, 76, 0, 0, 0, 72, 0, 76, 0, 79, 0, 76, 0, 75, 0, 78, 0, 71, 0, 0, 0] }

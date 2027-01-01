@@ -98,6 +98,82 @@ const Scenery = {
     scene.add(pebbles);
   },
 
+  // Frozen lake made of large shiny pieces. inside(x, z): above 0 = on the ice
+  ice(scene, [left, right], [north, south], inside) {
+    const random = (a, b) => { const h = Math.sin(a * 91.3 + b * 217.9) * 43758.5453; return h - Math.floor(h); };
+    const cell = 0.95, points = [], colors = [], paint = new THREE.Color();
+    const deep = new THREE.Color(0x4f97b4), pale = new THREE.Color(0x8ccbe0), frost = new THREE.Color(0xd6e4f5);
+    const tri = (p, color) => { p.forEach(([x, z, y = 0.05]) => { points.push(x, y, z); colors.push(color.r, color.g, color.b); }); };
+    const corner = (i, j) => [left + (i + random(i, j) * 0.7) * cell, north + (j + random(j, i + 40) * 0.7) * cell];
+    const face = (a, b, c) => {
+      const x = (a[0] + b[0] + c[0]) / 3, z = (a[1] + b[1] + c[1]) / 3, d = inside(x, z);
+      if (d < 0) return;
+      const big = random(Math.floor(x / 2.6 + z / 4), Math.floor(z / 2.6 - x / 5));      // neighbours share a shade
+      paint.copy(deep).lerp(pale, big * 0.6 + random(x, z) * 0.3).lerp(frost, Math.max(0, 1 - d / 0.9) * 0.75);
+      tri([a, b, c], paint);
+    };
+    for (let j = 0; j * cell < south - north; j++) for (let i = 0; i * cell < right - left; i++) {
+      const a = corner(i, j), b = corner(i + 1, j), c = corner(i, j + 1), d = corner(i + 1, j + 1);
+      face(a, c, b);
+      face(b, c, d);
+      if (random(i + 5, j + 9) > 0.045 || inside(a[0], a[1]) < 1) continue;               // thin white cracks
+      let [x, z] = a, turn = random(j, i) * 6.3;
+      for (let k = 0; k < 4; k++) {
+        turn += (random(i + k, j) - 0.5) * 1.5;
+        const x2 = x + Math.sin(turn) * 0.7, z2 = z + Math.cos(turn) * 0.7, w = 0.035 * (1 - k / 5);
+        if (inside(x2, z2) < 0.3) break;
+        tri([[x - w, z - w, 0.06], [x + w, z + w, 0.06], [x2, z2, 0.06]], frost);
+        x = x2; z = z2;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    scene.add(new THREE.Mesh(geo, this.stuff));
+  },
+
+  // Jagged ice that never moves
+  iceRock() {
+    if (this.iceShape) return this.iceShape;
+    const p = Models.part(33);
+    [[0, 0, 0.62, 1.9, 0], [0.42, 0.18, 0.42, 1.3, 0.3], [-0.42, 0.1, 0.44, 1.45, -0.28], [0.1, 0.45, 0.4, 0.95, 0.1], [-0.12, -0.42, 0.42, 1.2, -0.1]]
+      .forEach(([x, z, r, tall, lean], i) => p.add(new THREE.CylinderGeometry(r * 0.35, r, tall, 5), i % 2 ? 0x5fa9cc : 0x4a8fb8, { at: [x, tall / 2 - 0.05, z], turn: [0, i, -lean], rough: 0.1, vary: 0.16 }));
+    p.add(Models.ball(0.34, 1), this.snow, { at: [0, 1.85, 0], size: [1, 0.45, 1], rough: 0.15 })
+      .add(Models.ball(0.75, 1), this.snow, { at: [0, 0, 0.1], size: [1.25, 0.28, 1.2], rough: 0.15 });
+    return (this.iceShape = p.mesh(this.stuff));
+  },
+
+  // Low heap of snow along the edge of the lake
+  snowHeap() {
+    return this.heapShape || (this.heapShape = Models.part(35)
+      .add(Models.ball(0.9, 1), this.snow, { at: [0, 0.05, 0], size: [1.15, 0.6, 1], rough: 0.14, vary: 0.05 })
+      .add(Models.ball(0.5, 1), this.snow, { at: [0.6, 0.02, 0.4], size: [1, 0.6, 1], rough: 0.14, vary: 0.05 }).mesh(this.stuff));
+  },
+
+  // Square block that Pip can push
+  iceBlock() {
+    return Models.part(37)
+      .add(this.box(1.5, 1.25, 1.5, 2, 2, 2), 0x86d3f0, { at: [0, 0.63, 0], rough: 0.03, vary: 0.12 })
+      .add(this.box(0.9, 0.7, 1.56), 0xc2edfb, { at: [0, 0.62, 0], vary: 0.08 })
+      .add(this.box(1.56, 0.7, 0.9), 0xc2edfb, { at: [0, 0.62, 0], vary: 0.08 })
+      .add(this.box(1.58, 0.1, 1.58), 0x5fb9e2, { at: [0, 1.25, 0] })                       // blue rim and pale middle, seen from above
+      .add(this.box(1.2, 0.1, 1.2, 2, 1, 2), 0xbdeafa, { at: [0, 1.29, 0], rough: 0.03, vary: 0.1 })
+      .add(Models.ball(0.32, 1), this.snow, { at: [-0.45, 1.34, -0.4], size: [1, 0.35, 1], rough: 0.15 }).mesh(this.stuff);
+  },
+
+  // Dry reeds by the water
+  reeds() {
+    if (this.reedShape) return this.reedShape;
+    const p = Models.part(39);
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.4, r = 0.1 + i * 0.05, x = Math.sin(a) * r, z = Math.cos(a) * r, tall = 0.9 + (i % 3) * 0.25;
+      p.add(Models.tube(0.015, 0.03, tall, 4), 0xa08a5c, { at: [x, tall / 2, z], turn: [z * 0.5, 0, -x * 0.5] });
+      if (i % 2) p.add(Models.tube(0.055, 0.055, 0.26, 5), 0x7a4a2c, { at: [x * 1.2, tall, z * 1.2] });
+    }
+    return (this.reedShape = p.mesh(this.stuff));
+  },
+
   // Pine tree with snow on every layer
   pine() {
     if (this.pineShape) return this.pineShape;

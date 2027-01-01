@@ -318,6 +318,48 @@ const Villains = {
     return j.root;
   },
 
+  // Frost Skitter: ice spikes over the head and back, skating on blades of ice
+  skitter() {
+    const skin = 0x5a5272, { ball, spike } = Models, blue = [0x9adcf7, 0xc4eefc, 0x74c4ea];
+    const j = this.skeleton({ hip: 0.62, neck: 1.1, shoulder: [0.34, 1, 0.05], leg: [0.2, 0.52, 0] });
+    const ice = (part, tall, wide, at, turn, i = 0) => part.add(spike(wide, tall), blue[i % 3], { at, turn, vary: 0.1 });
+    const body = Models.part(71).add(ball(0.34), skin, { at: [0, 0.14, 0], size: [1, 1.15, 0.88], rough: 0.06, vary: 0.12 });
+    this.chain(body, skin, [[0, 0, -0.24], [0, 0.02, -0.52], [0, 0.16, -0.76]], 0.12, 0.05);
+    const bodyIce = Models.part(72);
+    ice(bodyIce, 0.42, 0.13, [0, 0.4, -0.36], [-1.7, 0, 0]);
+    ice(bodyIce, 0.36, 0.11, [0, 0.16, -0.4], [-1.9, 0, 0], 1);
+    ice(bodyIce, 0.34, 0.1, [0, 0.34, -0.84], [-0.5, 0, 0], 2);
+    [-1, 1].forEach(s => ice(bodyIce, 0.24, 0.08, [0.07 * s, 0.24, -0.7], [-0.3, 0, -0.6 * s], 1));
+    j.torso.add(body.mesh(), bodyIce.mesh(Models.bright));
+
+    const head = Models.part(73)
+      .add(ball(0.46), skin, { at: [0, 0.27, 0], size: [1.06, 0.9, 0.95], rough: 0.05, vary: 0.12 })
+      .add(ball(0.15, 1), skin, { at: [0, 0.14, 0.37], size: [1.4, 0.7, 0.7] })
+      .add(ball(0.045, 1), 0x241c33, { at: [0, 0.2, 0.47], size: [1.3, 0.8, 0.8] });
+    [-1, 1].forEach(s => {
+      head.add(spike(0.16, 0.46), skin, { at: [0.36 * s, 0.68, 0.02], turn: [0, 0.6, -0.4 * s], vary: 0.14 })
+        .add(spike(0.09, 0.26), skin, { at: [0.5 * s, 0.16, 0], turn: [0, 0, -2 * s] })
+        .add(new THREE.BoxGeometry(0.17, 0.022, 0.02), 0x1b1528, { at: [0.08 * s, 0.09, 0.475], turn: [0, 0.2 * s, 0.35 * s] });
+    });
+    const crest = Models.part(74);                        // tall crest, easy to see from above
+    [[0, 0.86, 0.1, -0.15, 0.66, 0.17], [0, 0.74, -0.2, -0.8, 0.6, 0.16], [0, 0.48, -0.46, -1.4, 0.5, 0.14],
+      [0.17, 0.78, 0.04, -0.2, 0.44, 0.12], [-0.17, 0.78, 0.04, -0.2, 0.44, 0.12], [0.22, 0.62, -0.28, -1, 0.42, 0.12], [-0.22, 0.62, -0.28, -1, 0.42, 0.12]]
+      .forEach(([x, y, z, a, tall, wide], i) => ice(crest, tall, wide, [x, y, z], [a, 0, -x * 1.9], i));
+    j.head.add(head.mesh(), crest.mesh(Models.bright));
+    this.eyes(j.head, { y: 0.27, z: 0.39, brow: 0x40385a });
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      const blade = Models.part(76 + s)                   // ice skate
+        .add(new THREE.BoxGeometry(0.07, 0.09, 0.66), blue[0], { at: [0, -0.47, 0.06] })
+        .add(spike(0.06, 0.2), blue[1], { at: [0, -0.41, 0.42], turn: [0.5, 0, 0] })
+        .add(new THREE.BoxGeometry(0.06, 0.1, 0.08), blue[2], { at: [0, -0.4, -0.06] })
+        .add(new THREE.BoxGeometry(0.06, 0.1, 0.08), blue[2], { at: [0, -0.4, 0.2] });
+      j['arm' + n].rotation.z = 0.75 * s;                 // arms out for balance
+      j['arm' + n].add(this.arm(skin, s, 0.4, 0.09).mesh());
+      j['leg' + n].add(this.leg(skin, s, 0.36, 0.12).mesh(), blade.mesh(Models.bright));
+    });
+    return j.root;
+  },
+
   // ---------- movement ----------
 
   // Resting pose, pose while getting ready to attack, and pose as the attack lands.
@@ -327,6 +369,7 @@ const Villains = {
     thornling:   { rest: [0.35, -0.5, -0.5], ready: [-0.25, -2.6, -2.6], strike: [0.65, -0.9, -0.9] },
     slinger:     { rest: [0, -1.1, -0.5], ready: [-0.12, -1.45, -1.35], strike: [0.2, -1.5, -0.5] },
     creeper:     { rest: [0, 0, 0], ready: [-0.45, -0.9, -0.9], strike: [0.2, -0.2, -0.2] },
+    skitter:     { rest: [0.25, 0.5, 0.5], ready: [-0.3, 0.9, 0.9], strike: [0.75, 1.1, 1.1] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     snag:        { rest: [0.2, -1.1, -0.3], ready: [-0.15, -2.5, -2.3], strike: [0.45, -1.5, -1.4] }
   },

@@ -48,6 +48,8 @@ const Models = {
   spike: (r, h) => new THREE.ConeGeometry(r, h, 4),
   tube: (top, bottom, h, sides = 7) => new THREE.CylinderGeometry(top, bottom, h, sides),
 
+  fuzzlekinSize: 0.8,       // how big Pip and the Elder are next to the houses
+
   // The body Pip and the Elder share. Returns the parts that move.
   fuzzlekin({ fur, light, sleepy = false, robed = false }) {
     const { ball, spike, tube } = this, ear = 0xe79a88, paw = 0xeebb9f;
