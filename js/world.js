@@ -99,19 +99,11 @@ const World = {
     }
 
     // Village Elder, with a marker over his head
-    const elder = new THREE.Group();
+    const { model: elder, limbs } = Models.elder();
     elder.position.set(2.2, 0, 3);
     scene.add(elder);
-    const ball = new THREE.IcosahedronGeometry(1, 1), robe = mat(0x6a4c93), fur = mat(0xc9b59a);
-    add(cone(0.7, 1.3, 7), robe, 0, 0.65, 0, elder);
-    add(ball, fur, 0, 1.5, 0, elder).scale.setScalar(0.45);
-    add(cone(0.3, 0.7, 6), snow, 0, 1.15, 0.38, elder).rotation.x = Math.PI;     // beard
-    [-1, 1].forEach(s => {
-      add(ball, fur, 0.28 * s, 1.92, 0, elder).scale.setScalar(0.15);
-      add(ball, stone, 0.16 * s, 1.58, 0.42, elder).scale.setScalar(0.07);
-    });
-    add(cyl(0.06, 0.06, 1.9, 5), wood, 0.75, 0.95, 0, elder);                    // staff
-    this.marker = add(new THREE.OctahedronGeometry(0.28), lamp, 0, 2.9, 0, elder);
+    this.elderLimbs = limbs;
+    this.marker = add(new THREE.OctahedronGeometry(0.28), lamp, 0, 2.6, 0, elder);
     this.elder = elder;
     block(2.2, 3, 0.7);
 
@@ -142,6 +134,19 @@ const World = {
       p.z = Math.max(-19, p.z);
     } else if (d > this.limit) { p.x *= this.limit / d; p.z *= this.limit / d; }
   },
+  // The Elder breathes, blinks and turns to face Pip when he comes close
+  moveElder(dt, time, pip) {
+    const e = this.elder, l = this.elderLimbs, breathe = Math.sin(time * 1.6);
+    const dx = pip.x - e.position.x, dz = pip.z - e.position.z;
+    const face = Math.hypot(dx, dz) < 7 ? Math.atan2(dx, dz) : 0;
+    const turn = Math.atan2(Math.sin(face - e.rotation.y), Math.cos(face - e.rotation.y));
+    e.rotation.y += turn * Math.min(1, dt * 4);
+    l.body.scale.y = 1 + breathe * 0.014;
+    l.head.position.y = 1.02 + breathe * 0.016;
+    l.head.rotation.x = Dialogue.open ? Math.sin(time * 5) * 0.05 : 0;     // nods while talking
+    l.eyes.scale.y = time % 4.3 < 0.16 ? 0.1 : 1;
+  },
+
   // The tower glows brighter with every piece
   setPieces(count) {
     this.pieces.forEach((p, i) => { p.visible = i < count; });

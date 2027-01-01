@@ -1,47 +1,24 @@
-// Pip: a placeholder model in his colours
+// Pip: movement and animation (his model is in models.js)
 const Player = {
   speed: 5.5,
   radius: 0.5,
+  castTime: 0,        // seconds left of raising the wand
   create(scene) {
-    const mat = color => new THREE.MeshLambertMaterial({ color, flatShading: true });
-    const fur = mat(0xe2b36c), cream = mat(0xf7e3bf), scarf = mat(0xc4522f), dark = mat(0x24140f);
-    const model = new THREE.Group();
-    const ball = (r, m, x, y, z, detail = 1) => {
-      const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(r, detail), m);
-      mesh.position.set(x, y, z);
-      model.add(mesh);
-      return mesh;
-    };
-    ball(0.5, fur, 0, 0.55, 0);
-    ball(0.34, cream, 0, 0.5, 0.22);
-    ball(0.45, fur, 0, 1.2, 0);
-    ball(0.25, cream, 0, 1.08, 0.27);
-    [-1, 1].forEach(side => {
-      ball(0.15, fur, 0.3 * side, 1.62, 0);
-      ball(0.09, dark, 0.17 * side, 1.25, 0.41);
-      ball(0.16, fur, 0.24 * side, 0.1, 0.1);
-    });
-    ball(0.06, dark, 0, 1.13, 0.52);
-    ball(0.17, cream, 0, 0.45, -0.52);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.13, 5, 10), scarf);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.88;
-    model.add(ring);
+    const { model, limbs } = Models.pip();
     model.position.set(0, 0, 12.5);      // south gate
     model.rotation.y = Math.PI;          // facing the village
     scene.add(model);
     this.model = model;
+    this.limbs = limbs;
     this.area = World;                   // village or forest
-    this.walk = 0;
+    this.walk = this.time = this.stride = 0;
   },
   giveWand() {
-    const part = (geo, color, glow, y) => {
-      const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, emissive: glow, flatShading: true }));
-      mesh.position.set(0.58, y, 0.15);
-      this.model.add(mesh);
-    };
-    part(new THREE.CylinderGeometry(0.05, 0.07, 0.9, 5), 0x8a5a3b, 0x000000, 0.75);
-    part(new THREE.OctahedronGeometry(0.17), 0x8fe4ff, 0x2a9fd0, 1.32);
+    const wand = Models.wand();
+    wand.position.set(-0.17, -0.37, 0.16);
+    wand.rotation.x = 0.35;
+    this.limbs.armRight.add(wand);
+    this.hasWand = true;
   },
   update(dt, move) {
     const p = this.model.position;
@@ -57,6 +34,29 @@ const Player = {
       if (d < min && d > 0) { p.x = o.x + dx / d * min; p.z = o.z + dz / d * min; }
     });
     this.area.clamp(p, true);
-    p.y = amount > 0.05 ? Math.abs(Math.sin(this.walk)) * 0.15 : 0;
+    this.animate(dt, amount > 0.05 ? 1 : 0);
+  },
+  animate(dt, walking) {
+    const l = this.limbs, blend = Math.min(1, dt * 12);
+    this.time += dt;
+    this.castTime -= dt;
+    this.stride += (walking - this.stride) * blend;       // ease in and out of walking
+    const s = this.stride, swing = Math.sin(this.walk) * s, breathe = Math.sin(this.time * 2.2);
+
+    this.model.position.y = Math.abs(Math.sin(this.walk)) * 0.12 * s;
+    l.footLeft.position.z = 0.04 + swing * 0.22;
+    l.footRight.position.z = 0.04 - swing * 0.22;
+    l.footLeft.rotation.x = -swing * 0.6;
+    l.footRight.rotation.x = swing * 0.6;
+    l.armLeft.rotation.x = -swing * 0.8;
+    const raise = this.castTime > 0 ? -1.5 : this.hasWand ? -0.25 + swing * 0.25 : swing * 0.8;
+    l.armRight.rotation.x += (raise - l.armRight.rotation.x) * Math.min(1, dt * 30);
+    l.body.rotation.z = swing * 0.06;
+    l.body.scale.y = 1 + breathe * 0.012 * (1 - s);
+    l.head.position.y = 1.02 + breathe * 0.012 * (1 - s) + Math.abs(swing) * 0.02;
+    l.head.rotation.z = -swing * 0.05;
+    l.scarfBack.rotation.x = 0.12 + s * (0.5 + Math.sin(this.walk * 1.3) * 0.18);     // flies behind him
+    l.scarfFront.rotation.x = -0.08 + Math.sin(this.walk) * 0.15 * s;
+    l.eyes.scale.y = this.time % 3.6 < 0.12 ? 0.1 : 1;    // blink
   }
 };

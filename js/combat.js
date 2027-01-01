@@ -179,6 +179,7 @@ const Combat = {
     if (this.cooldown > 0) return;
     this.cooldown = 0.4;
     Sound.play('spark');
+    Player.castTime = 0.18;
     const pip = Player.model, t = this.aim();
     const dir = new THREE.Vector3(Math.sin(pip.rotation.y), 0, Math.cos(pip.rotation.y));
     if (t) {
@@ -195,6 +196,7 @@ const Combat = {
   flash() {
     this.flashReady = this.flashWait;
     Sound.play('flash');
+    Player.castTime = 0.4;
     this.ringTime = 0.35;
     const p = Player.model.position;
     this.ring.position.set(p.x, 0.2, p.z);
