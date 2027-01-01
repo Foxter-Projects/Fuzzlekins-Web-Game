@@ -36,6 +36,8 @@ const Dialogue = {
     if (!this.open) return;
     this.open = false;
     this.box.hidden = true;
-    if (this.done) this.done();
+    const done = this.done;
+    this.done = null;
+    if (done) done();
   }
 };

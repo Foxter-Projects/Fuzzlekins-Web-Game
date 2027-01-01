@@ -41,11 +41,17 @@
       if (hasWand) return;            // skipping still gives the wand
       hasWand = true;
       Player.giveWand();
-      World.openNorthGate();
       World.marker.visible = false;
-      setQuest('Leave through the north gate');
+      setQuest('Defeat the Shadowfelon');
+      Dialogue.start(story.ambush, () => Combat.start());
     });
   }
+
+  Combat.init(scene, () => {
+    World.openNorthGate();
+    setQuest('Leave through the north gate');
+    Dialogue.start(story.victory);
+  });
   talk.addEventListener('click', talkToElder);
   addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'e' && !talk.hidden && !Dialogue.open) talkToElder();
@@ -66,7 +72,8 @@
     const dt = Math.min(clock.getDelta(), 0.05);
     const me = Player.model.position, elder = World.elder.position;
     Player.update(dt, Dialogue.open ? { x: 0, z: 0 } : Controls.read());
-    talk.hidden = Dialogue.open || me.distanceTo(elder) > 2.4;
+    talk.hidden = Dialogue.open || Combat.active || me.distanceTo(elder) > 2.4;
+    Combat.update(dt);
     if (hasWand && me.z < -16) setQuest('Pine Forest is coming in the next step!');
     World.marker.rotation.y += dt * 2;
     World.fires.forEach((f, i) => f.scale.setScalar(1 + Math.sin(clock.elapsedTime * 9 + i) * 0.15));

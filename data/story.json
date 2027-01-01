@@ -1,19 +1,76 @@
 {
   "intro": [
-    { "who": "Pip", "text": "The frozen lake is so quiet tonight..." },
-    { "who": "Pip", "text": "A crash! Is that smoke over the village?" },
-    { "who": "Pip", "text": "The tower is dark. I have to find the Elder!" }
+    {
+      "who": "Pip",
+      "text": "The frozen lake is so quiet tonight..."
+    },
+    {
+      "who": "Pip",
+      "text": "A crash! Is that smoke over the village?"
+    },
+    {
+      "who": "Pip",
+      "text": "The tower is dark. I have to find the Elder!"
+    }
   ],
   "elder": [
-    { "who": "Elder", "text": "Pip! Lord Hex has taken our crystal." },
-    { "who": "Pip", "text": "The whole crystal?" },
-    { "who": "Elder", "text": "He broke it into five pieces. He kept one for himself." },
-    { "who": "Elder", "text": "Snag, Puff, Mottle and Dusk carry the other four." },
-    { "who": "Pip", "text": "Then I will bring back every piece." },
-    { "who": "Elder", "text": "Take this wand. Its little light will guide you." },
-    { "who": "Elder", "text": "Go through the north gate. Snag fled into the Pine Forest." }
+    {
+      "who": "Elder",
+      "text": "Pip! Lord Hex has taken our crystal."
+    },
+    {
+      "who": "Pip",
+      "text": "The whole crystal?"
+    },
+    {
+      "who": "Elder",
+      "text": "He broke it into five pieces. He kept one for himself."
+    },
+    {
+      "who": "Elder",
+      "text": "Snag, Puff, Mottle and Dusk carry the other four."
+    },
+    {
+      "who": "Pip",
+      "text": "Then I will bring back every piece."
+    },
+    {
+      "who": "Elder",
+      "text": "Take this wand. Its little light will guide you."
+    },
+    {
+      "who": "Elder",
+      "text": "Snag fled north, into the Pine Forest."
+    }
   ],
   "again": [
-    { "who": "Elder", "text": "The north gate is open. Be careful, Pip." }
+    {
+      "who": "Elder",
+      "text": "The north gate is open. Be careful, Pip."
+    }
+  ],
+  "ambush": [
+    {
+      "who": "Elder",
+      "text": "Look! A Shadowfelon is blocking the north gate!"
+    },
+    {
+      "who": "Elder",
+      "text": "Tap Spark to shoot. Hold it, then let go, to Flash."
+    },
+    {
+      "who": "Elder",
+      "text": "When it grows bigger, it is about to strike. Move away!"
+    }
+  ],
+  "victory": [
+    {
+      "who": "Pip",
+      "text": "The wand works! It ran from the light."
+    },
+    {
+      "who": "Elder",
+      "text": "The north gate is open. Now find Snag, Pip."
+    }
   ]
 }
