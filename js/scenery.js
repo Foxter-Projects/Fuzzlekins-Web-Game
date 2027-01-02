@@ -119,7 +119,7 @@ const Scenery = {
 
   // Snowy gravel road: small uneven stones pressed into frozen earth, with snow creeping in from the sides.
   // inside(x, z) tells how far a spot is from the road's edge: above 0 = on the road
-  gravel(scene, [left, right], [north, south], inside) {
+  gravel(scene, [left, right], [north, south], inside, look = { earth: 0x94887d, edge: 0xc3cad8, stones: [0xb0a69c, 0x857b74, 0xc6beb5, 0x9c8a78, 0xb4b5be] }) {
     const random = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
     const smooth = (x, z) => {                     // soft random patches
       const a = Math.floor(x), b = Math.floor(z), s = x - a, t = z - b;
@@ -127,7 +127,7 @@ const Scenery = {
       return (random(a, b) * (1 - u) + random(a + 1, b) * u) * (1 - v) + (random(a, b + 1) * (1 - u) + random(a + 1, b + 1) * u) * v;
     };
     const cell = 0.42, points = [], colors = [], stones = [];
-    const earth = new THREE.Color(0x94887d), frost = new THREE.Color(0xc3cad8), paint = new THREE.Color();
+    const earth = new THREE.Color(look.earth), frost = new THREE.Color(look.edge), paint = new THREE.Color();
     const corner = (i, j) => [left + (i + random(i, j) * 0.6) * cell, north + (j + random(j, i + 50) * 0.6) * cell];
     // ragged edge
     const depth = (x, z) => inside(x, z) + (smooth(x * 1.3, z * 1.3) - 0.5) * 0.7;
@@ -155,7 +155,7 @@ const Scenery = {
     // the stones are drawn in one go, and low enough to walk over
     const shape = Models.part(5).add(new THREE.ConeGeometry(1, 1, 6, 1, true), 0xffffff, { at: [0, 0.5, 0], rough: 0.3, vary: 0.06 }).mesh(this.stuff);
     const pebbles = new THREE.InstancedMesh(shape.geometry, this.pebbleStuff, stones.length), spot = new THREE.Object3D();
-    const shades = [0xb0a69c, 0x857b74, 0xc6beb5, 0x9c8a78, 0xb4b5be];
+    const shades = look.stones;
     stones.forEach(([x, z, big, r], i) => {
       const size = (big ? 0.13 : 0.09) + r * 0.09;
       spot.position.set(x, 0.04, z);

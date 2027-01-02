@@ -1,15 +1,16 @@
-// Pine Forest and Frozen Lake levels, built from data/levels.json
+// Builds every level outside the village from data/levels.json: Pine Forest, Frozen Lake and Misty Marsh
 const Forest = {
   build(level, onProgress) {
     const scene = new THREE.Scene();
-    const lake = !!level.ice, night = level.misty ? 0x30496b : lake ? 0x162a47 : 0x121a30;
+    const marsh = level.place === 'marsh' ? Marsh.look : null;
+    const lake = !!level.ice, night = marsh ? marsh.night : level.misty ? 0x30496b : lake ? 0x162a47 : 0x121a30;
     scene.background = new THREE.Color(night);
-    scene.fog = new THREE.Fog(night, level.misty ? 18 : 22, 42);
-    scene.add(new THREE.HemisphereLight(0xaec4ff, 0x3a3860, 0.85));
+    scene.fog = marsh ? new THREE.Fog(night, ...marsh.fog) : new THREE.Fog(night, level.misty ? 18 : 22, 42);
+    scene.add(marsh ? new THREE.HemisphereLight(marsh.sky, marsh.below, marsh.light) : new THREE.HemisphereLight(0xaec4ff, 0x3a3860, 0.85));
 
     const mat = (color, glow) => new THREE.MeshLambertMaterial({
       color, flatShading: true, emissive: glow || 0x000000 });
-    const wood = mat(0x7a4d33), thorn = lake ? mat(0x86cdea, 0x1f4a66) : mat(0x4a2d55);
+    const wood = mat(0x7a4d33), thorn = marsh ? mat(marsh.wall, marsh.wallGlow) : lake ? mat(0x86cdea, 0x1f4a66) : mat(0x4a2d55);
     const add = (geo, m, x, y, z, parent = scene) => {
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(x, y, z);
@@ -31,26 +32,37 @@ const Forest = {
     this.ice = level.ice || null;           // frozen parts: [[south, north], ...]
     this.islands = (level.snow || []).map(([x, z, r]) => [x + this.center(z), z, r]);
     Player.slide.x = Player.slide.z = Player.shove = 0;
+    this.marsh = !!marsh;
+    this.mud = level.mud || null;           // muddy parts: [[south, north], ...]
+    this.puddles = (level.puddles || []).map(([x, z, r]) => [x + this.center(z), z, r]);
+    this.planks = (level.planks || []).map(line => line.map(([x, z]) => [x + this.center(z), z]));      // wooden paths over the mud
 
     // the road, snow and trees go on past where Pip can walk, so the player never sees them end
     const from = 18, to = -length - 34;
-    const land = Scenery.ground(90, from - to + 16, 0xc3d1ea, 2.5);
+    const land = Scenery.ground(90, from - to + 16, marsh ? marsh.land : 0xc3d1ea, 2.5, marsh ? 0.07 : 0.025);
     land.position.z = (from + to) / 2;
     scene.add(land);
     if (this.ice) {
       const middle = this.center(-length / 2);
       Scenery.ice(scene, [middle - 26, middle + 26], [-length - 12, 8], (x, z) => this.iceDepth(x, z));
     }
+    if (this.mud) {
+      const [left, right] = this.roadSides();
+      Marsh.surface(scene, [left - 4, right + 4], [-length - 6, 6], (x, z) => this.mudDepth(x, z), Marsh.mud);
+      this.planks.forEach(line => scene.add(Marsh.planks(line)));
+    }
     Scenery.gravel(scene, this.roadSides(), [to, from], (x, z) => {
+      if (this.mud && this.mudDepth(x, z) > -0.15) return -9;
       if (this.ice && (this.iceDepth(x, z) > -0.3 || this.islands.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1))) return -9;
       const road = 1.3 - Math.abs(x - this.center(z)) / Math.hypot(1, this.slope(z));
       return this.room ? Math.max(road, this.room.radius - 1.5 - Math.hypot(x - this.center(this.room.z), z - this.room.z)) : road;
-    });
+    }, marsh ? marsh.path : undefined);
 
     // walls of trees on both sides, drawn together so phones stay fast
     const wallTrees = [], heaps = [], dry = (x, z) => !this.ice || this.iceDepth(x, z) < -0.6;
     const plant = (x, z, size) => { if (dry(x, z)) wallTrees.push([x, z, size]); };
-    for (let z = from, i = 0; z > to; z -= 1.6, i++) {
+    if (marsh) Marsh.grow(scene, this, from, to);
+    else for (let z = from, i = 0; z > to; z -= 1.6, i++) {
       const middle = this.center(z), edge = this.width(z);
       [-1, 1].forEach(side => {
         if (!dry(middle + side * (edge + 1.1), z)) heaps.push([middle + side * (edge + 0.9), z, 0.9 + (i % 3) * 0.15]);      // open lake
@@ -64,8 +76,8 @@ const Forest = {
     const rocks = onRoad(level.rocks);
     onRoad(level.trees).forEach(([x, z]) => { wallTrees.push([x, z, 1.2]); this.obstacles.push({ x, z, r: 0.7 }); });
     rocks.forEach(([x, z]) => this.obstacles.push({ x, z, r: 0.95 }));
-    Scenery.copies(scene, Scenery.pine(), wallTrees);
-    if (rocks.length) Scenery.copies(scene, Scenery.rock(), rocks.map(([x, z]) => [x, z, 1]));
+    if (wallTrees.length) Scenery.copies(scene, marsh ? Marsh.deadTree() : Scenery.pine(), wallTrees);
+    if (rocks.length) Scenery.copies(scene, marsh ? Marsh.rock() : Scenery.rock(), rocks.map(([x, z]) => [x, z, 1]));
 
     if (heaps.length) Scenery.copies(scene, Scenery.snowHeap(), heaps);
     if (level.reeds) Scenery.copies(scene, Scenery.reeds(), onRoad(level.reeds).map(([x, z]) => [x, z, 1]));
@@ -97,7 +109,7 @@ const Forest = {
 
     this.mist = [];                         // pale mist that drifts low over the lake
     if (level.misty) {
-      const look = new THREE.MeshBasicMaterial({ map: Scenery.picture(64, [214, 232, 246], (x, y) => 0.5 * Math.max(0, 1 - Math.hypot(x, y)) ** 1.2), transparent: true, depthWrite: false });
+      const look = new THREE.MeshBasicMaterial({ map: Scenery.picture(64, marsh ? marsh.mist : [214, 232, 246], (x, y) => 0.5 * Math.max(0, 1 - Math.hypot(x, y)) ** 1.2), transparent: true, depthWrite: false });
       for (let z = -8, i = 0; z > -length; z -= 5.5, i++) {
         const cloud = new THREE.Mesh(new THREE.PlaneGeometry(13, 7), look);
         cloud.rotation.x = -Math.PI / 2;
@@ -113,7 +125,7 @@ const Forest = {
         .add(Models.tube(0.09, 0.14, 1.5, 6), Scenery.wood, { at: [x, 0.75, z], vary: 0.12 })
         .add(Scenery.box(0.56, 0.1, 0.56), Scenery.darkWood, { at: [x, 1.5, z] })
         .add(new THREE.ConeGeometry(0.5, 0.34, 4), Scenery.darkWood, { at: [x, 2.3, z], turn: [0, Math.PI / 4, 0] })
-        .add(new THREE.ConeGeometry(0.38, 0.24, 4), Scenery.snow, { at: [x, 2.44, z], turn: [0, Math.PI / 4, 0] }).mesh(Scenery.stuff));
+        .add(new THREE.ConeGeometry(0.38, 0.24, 4), marsh ? 0x7fa04e : Scenery.snow, { at: [x, 2.44, z], turn: [0, Math.PI / 4, 0] }).mesh(Scenery.stuff));
       const glass = add(new THREE.BoxGeometry(0.42, 0.6, 0.42), mat(0xd9c58f, 0x4a3a10), x, 1.85, z);
       this.lanterns.push({ position: new THREE.Vector3(x, 0, z), glass, lit: false });
       this.obstacles.push({ x, z, r: 0.4 });
@@ -216,6 +228,23 @@ const Forest = {
     });
     return depth;
   },
+  // How far a spot is from the edge of the mud: above 0 = in the mud
+  mudDepth(x, z) {
+    const wave = Math.sin(x * 0.7 + z * 0.3) * 0.4 + Math.sin(x * 1.6) * 0.2;
+    const band = Math.max(-9, ...this.mud.map(([south, north]) => Math.min(south - z, z - north) + wave));
+    let depth = Math.min(band, this.width(z) + 0.9 - Math.abs(x - this.center(z)) + wave * 0.5);
+    this.puddles.forEach(([a, b, r]) => { depth = Math.max(depth, r * (1 + Math.sin(Math.atan2(x - a, z - b) * 3 + b) * 0.13) - Math.hypot(x - a, z - b)); });
+    return depth;
+  },
+  onPlank(x, z) {
+    return this.planks.some(line => line.some(([x2, z2], i) => {
+      if (!i) return false;
+      const [x1, z1] = line[i - 1], dx = x2 - x1, dz = z2 - z1, t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(x - x1 - dx * t, z - z1 - dz * t) < 0.95;
+    }));
+  },
+  inMud(x, z) { return !!this.mud && this.mudDepth(x, z) > 0.1 && !this.onPlank(x, z); },
+
   onIce(x, z) { return !!this.ice && this.iceDepth(x, z) > 0; },
 
   // Ice rocks and blocks stop Pip's light
@@ -384,6 +413,7 @@ const Forest = {
   // Flames, and sparkles that drift along the beam
   animate(dt, time) {
     if (!Dialogue.open) this.slideBlocks(dt);
+    if (this.marsh) Marsh.live(dt, this);
     this.lanterns.forEach(l => { if (l.flame) Effects.burn(l.flame, dt); });
     this.spots.forEach((s, i) => {
       const gem = s.mark.userData.gem;

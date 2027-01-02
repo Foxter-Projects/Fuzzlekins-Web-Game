@@ -2,6 +2,8 @@
 const Player = {
   speed: 5.5,
   radius: 0.5,
+  sink: 0,            // 0 = firm ground, 1 = in deep mud, where he is slower
+  lift: 0,            // how high he stands, for wooden paths and mud
   shove: 0,           // seconds left of being pushed back by a snowball
   slide: { x: 0, z: 0 },      // how fast he is moving right now
   castTime: 0,        // seconds left of raising the wand
@@ -35,8 +37,17 @@ const Player = {
     const onIce = this.area.onIce && this.area.onIce(p.x, p.z);
     const grip = onIce ? 1 - Math.exp(-dt * (amount > 0.05 ? 2.6 : 1.5)) : this.shove > 0 ? 1 - Math.exp(-dt * 7) : 1;      // on ice he speeds up and stops slowly
     this.shove -= dt;
-    v.x += (move.x * this.speed - v.x) * grip;
-    v.z += (move.z * this.speed - v.z) * grip;
+    const mud = this.area.inMud && this.area.inMud(p.x, p.z), wood = !mud && this.area.planks && this.area.onPlank(p.x, p.z);
+    this.sink += ((mud ? 1 : 0) - this.sink) * Math.min(1, dt * 9);
+    this.lift += ((mud ? -0.17 : wood ? 0.15 : 0) - this.lift) * Math.min(1, dt * 12);
+    const pace = this.speed * (1 - 0.45 * this.sink);
+    v.x += (move.x * pace - v.x) * grip;
+    v.z += (move.z * pace - v.z) * grip;
+    if (mud && amount > 0.05 && (this.squelch = (this.squelch || 0) - dt) <= 0) {
+      this.squelch = 0.34;
+      Effects.burst({ x: p.x, y: 0.15, z: p.z }, 4, { color: [0x735539, 0x57402c, 0x8d6c48], size: 0.08, push: 1.3, lift: 1.8, life: 0.4, fall: 8 });
+      Sound.play('squelch');
+    }
     if (Math.hypot(v.x, v.z) < 0.15 && amount <= 0.05) v.x = v.z = 0;
     p.x += v.x * dt;
     p.z += v.z * dt;
@@ -69,7 +80,7 @@ const Player = {
     this.stride += (walking - this.stride) * blend;       // ease in and out of walking
     const s = this.stride, swing = Math.sin(this.walk) * s, breathe = Math.sin(this.time * 2.2);
 
-    this.model.position.y = Math.abs(Math.sin(this.walk)) * 0.12 * s;
+    this.model.position.y = this.lift + Math.abs(Math.sin(this.walk)) * 0.12 * s;
     l.footLeft.position.z = 0.04 + swing * 0.22;
     l.footRight.position.z = 0.04 - swing * 0.22;
     l.footLeft.rotation.x = -swing * 0.6;

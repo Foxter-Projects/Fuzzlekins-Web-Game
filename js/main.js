@@ -37,13 +37,17 @@
   Sound.init();
   Sound.music('calm');
   Menu.show('title-screen');
-  if (new URLSearchParams(location.search).has('test')) Save.data.reached = Menu.lastLevel;   // ?test opens every level
+  const testing = new URLSearchParams(location.search).has('test');
 
   const setQuest = text => { quest.textContent = text; quest.hidden = false; };
   let story, levels;
   try {
     story = await (await fetch('data/story.json')).json();
     levels = await (await fetch('data/levels.json')).json();
+    // levels marked "draft" are not finished: only ?test shows them
+    if (!testing) Object.keys(levels).forEach(n => { if (levels[n].draft) delete levels[n]; });
+    Menu.lastLevel = Math.max(...Object.keys(levels));
+    if (testing) Save.data.reached = Menu.lastLevel;           // ?test opens every level
   } catch (err) {
     el('menu-note').textContent = 'Data did not load. Check the data folder and refresh.';
     return;
@@ -136,7 +140,7 @@
     Combat.stop();
     Forest.calmArena();
     Sound.play('win');
-    Sound.music(level.ice ? 'lake' : 'forest');
+    Sound.music(tune(level));
     if (level.soon) {                 // the rest of this level is not built yet
       complete = true;
       setQuest(level.soon);
@@ -148,6 +152,8 @@
     setQuest('Pick up the crystal piece');
     Dialogue.start(story[foe.type + 'Down']);
   }
+
+  const tune = level => level.place || (level.ice ? 'lake' : 'forest');      // the music of each place
 
   // After a piece is home, the north gate leads to the next area
   const nextLevel = () => levels[Save.data.pieces * 4 + 1] ? Save.data.pieces * 4 + 1 : 1;
@@ -165,7 +171,7 @@
     const level = levels[number];
     current = number;
     el('title').textContent = level.name;
-    if (!level.arena || !checkpoint) Sound.music(level.ice ? 'lake' : 'forest');
+    if (!level.arena || !checkpoint) Sound.music(tune(level));
     const count = (lit, all) => {
       if ((level.spots || level.beams) && lit === all) el('reset').hidden = true;      // nothing left to put back
       setQuest(lit === all
@@ -289,6 +295,7 @@
       const at = Save.data.at;
       if (at === 'village') goHome();
       else if (levels[at]) goTo(at);
+      else if (Save.data.pieces) goHome();      // saved in a level that is not ready yet
       else startStory();
     },
     newGame: () => {
