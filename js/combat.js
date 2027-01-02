@@ -45,8 +45,10 @@ const Combat = {
     this.button.addEventListener('pointerdown', e => {
       e.preventDefault();
       this.button.setPointerCapture(e.pointerId);
+      this.button.classList.add('pressed');             // also works while the other thumb is on the joystick
       this.press();
     });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => this.button.addEventListener(type, () => this.button.classList.remove('pressed')));
     this.button.addEventListener('pointerup', () => this.release());
     this.button.addEventListener('pointercancel', () => { this.held = null; });
     this.button.addEventListener('contextmenu', e => e.preventDefault());
@@ -61,6 +63,8 @@ const Combat = {
     scene.add(this.aimRing, this.slamRing, this.slamEdge, this.shield);
     this.slamRing.visible = this.slamEdge.visible = this.shield.visible = false;
     this.aimRing.visible = false;
+    this.button.classList.remove('pressed', 'charging', 'charged', 'waiting');
+    this.button.style.setProperty('--flash', 1);
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
@@ -497,6 +501,7 @@ const Combat = {
     this.button.classList.toggle('charged', ready);
     this.button.classList.toggle('charging', !ready && this.held > 0.12 && this.flashReady <= 0);
     this.button.classList.toggle('waiting', this.flashReady > 0);
+    this.button.style.setProperty('--flash', (1 - Math.max(0, this.flashReady) / this.flashWait).toFixed(3));      // fills the ring
 
     this.slamRing.visible = this.slamEdge.visible = false;
     const list = this.foes;
