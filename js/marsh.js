@@ -118,15 +118,15 @@ const Marsh = {
   },
 
   // A big mushroom with a small one beside it. They glow by themselves
-  mushroom(color) {
-    const stem = 0xe6e2cf, cap = new THREE.Color(color), dark = cap.clone().multiplyScalar(0.72).getHex(), p = Models.part(165);
+  mushroom(color, asleep) {
+    const stem = asleep ? 0x8d8c86 : 0xe6e2cf, cap = new THREE.Color(color), dark = cap.clone().multiplyScalar(0.72).getHex(), p = Models.part(165);
     [[0, 0, 0.62, 0.36], [0.36, 0.2, 0.36, 0.22], [-0.24, 0.3, 0.26, 0.16]].forEach(([x, z, tall, r]) => {
       p.add(Models.tube(r * 0.24, r * 0.34, tall, 5), stem, { at: [x, tall / 2, z] })
         .add(new THREE.ConeGeometry(r, r * 0.95, 7, 1, true), color, { at: [x, tall + r * 0.3, z], vary: 0.12 })
         .add(new THREE.CylinderGeometry(r * 1.02, r * 0.8, r * 0.2, 7, 1, true), dark, { at: [x, tall - r * 0.18, z] });
-      for (let i = 0; i < 3; i++) p.add(Models.ball(r * 0.17, 0), 0xffffff, { at: [x + Math.sin(i * 2.1) * r * 0.5, tall + r * 0.36, z + Math.cos(i * 2.1) * r * 0.5] });
+      for (let i = 0; i < 3; i++) p.add(Models.ball(r * 0.17, 0), asleep ? 0x9aa39c : 0xffffff, { at: [x + Math.sin(i * 2.1) * r * 0.5, tall + r * 0.36, z + Math.cos(i * 2.1) * r * 0.5] });
     });
-    return p.mesh(Models.bright);
+    return p.mesh(asleep ? Scenery.stuff : Models.bright);
   },
 
   // Mushrooms of all three colours, with soft light on the ground. spots: [[x, z, size], ...]
@@ -147,6 +147,21 @@ const Marsh = {
       light.frustumCulled = false;
       scene.add(light);
     });
+  },
+
+  // A big mushroom for the puzzle in the Glowing Grove: dark while it sleeps, bright when a Spark wakes it
+  sleeper(index) {
+    const group = new THREE.Group(), color = this.glows[index % 3], c = new THREE.Color(color);
+    const dark = this.mushroom(0x5c6f74, true), bright = this.mushroom(color);
+    const map = Scenery.picture(64, [c.r * 255, c.g * 255, c.b * 255], (x, y) => 0.85 * Math.max(0, 1 - Math.hypot(x, y)));
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    const light = new THREE.PointLight(color, 0, 11);
+    pool.position.y = 0.09;
+    light.position.y = 2.4;
+    [dark, bright].forEach(m => m.scale.setScalar(2.1));
+    group.add(dark, bright, pool, light);
+    group.userData = { dark, bright, pool, light };
+    return group;
   },
 
   // Everything beside the path. area = Forest: knows where the road, its edges and the mud are

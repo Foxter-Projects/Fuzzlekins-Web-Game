@@ -6,7 +6,7 @@ const Forest = {
     const lake = !!level.ice, night = marsh ? marsh.night : level.misty ? 0x30496b : lake ? 0x162a47 : 0x121a30;
     scene.background = this.sky = new THREE.Color(night);
     scene.fog = marsh ? new THREE.Fog(night, ...marsh.fog) : new THREE.Fog(night, level.misty ? 18 : 22, 42);
-    scene.add(marsh ? new THREE.HemisphereLight(marsh.sky, marsh.below, marsh.light) : new THREE.HemisphereLight(0xaec4ff, 0x3a3860, 0.85));
+    scene.add(this.sun = marsh ? new THREE.HemisphereLight(marsh.sky, marsh.below, level.dark ? 0.42 : marsh.light) : new THREE.HemisphereLight(0xaec4ff, 0x3a3860, 0.85));
 
     const mat = (color, glow) => new THREE.MeshLambertMaterial({
       color, flatShading: true, emissive: glow || 0x000000 });
@@ -34,6 +34,7 @@ const Forest = {
     Player.slide.x = Player.slide.z = Player.shove = 0;
     this.marsh = !!marsh;
     this.knots = null;
+    this.sleepers = [];
     this.splats = [];
     this.haze = level.thick ? { fog: scene.fog, clear: [...marsh.fog, new THREE.Color(night)], now: 0, goal: 0 } : null;      // thick fog that the lanterns clear
     if (this.haze) this.liftFog(0);
@@ -107,6 +108,13 @@ const Forest = {
       scene.add(throne);
       this.obstacles.push({ x, z, r: 1.6 });
     }
+    onRoad(level.mushrooms).forEach(([x, z], i) => {       // sleeping mushrooms: all must glow at the same time
+      const model = Marsh.sleeper(i);
+      model.position.set(x, 0, z);
+      scene.add(model);
+      this.sleepers.push({ position: new THREE.Vector3(x, 0, z), model, time: 0, shown: 0 });
+      this.obstacles.push({ x, z, r: 0.65 });
+    });
     this.spots = onRoad(level.spots).map(([x, z]) => {        // marks where blocks belong
       const mark = Scenery.mark();
       mark.position.set(x, 0, z);
@@ -190,12 +198,54 @@ const Forest = {
 
   targets() {
     const unlit = this.lanterns.filter(l => !l.lit);
+    if (this.sleepers.length) return this.open ? [] : this.sleepers.filter(m => m.time < this.awake * 0.7);      // bright ones do not need a Spark yet
     return this.open ? unlit : unlit.concat(this.mirrors.filter(m => !m.light.done));
   },
 
   hit(target) {
-    if (target.tilt) this.turn(target);
+    if (target.shown !== undefined) this.wake(target);
+    else if (target.tilt) this.turn(target);
     else this.ignite(target);
+  },
+
+  awake: 13,          // seconds a mushroom glows
+  wake(m) {
+    const fresh = m.time <= 0;
+    m.time = this.awake;
+    m.jump = 0.4;
+    Sound.play('wake');
+    Effects.pop('white', { x: m.position.x, y: 1.5, z: m.position.z }, 3, 0.25);
+    Effects.burst({ x: m.position.x, y: 1.6, z: m.position.z }, 10, { color: [0xffffff, 0xd8ffe8], size: 0.07, push: 1.6, rise: 0.9, life: 0.9 });
+    if (!fresh) return;
+    const lit = this.sleepers.filter(s => s.time > 0).length;
+    if (lit === this.sleepers.length) this.unlock();
+    this.onProgress(lit, this.sleepers.length);
+  },
+  // Mushrooms slowly get sleepy, blink for the last 3 seconds and go dark. When all glow together they stay awake
+  doze(dt) {
+    this.sleepers.forEach(m => {
+      const before = m.time, { dark, bright, pool, light } = m.model.userData;
+      if (!this.open && m.time > 0) {
+        m.time = Math.max(0, m.time - dt);
+        if (m.time > 0 && m.time < 3 && Math.ceil(m.time) !== Math.ceil(before)) Sound.play('sleepy');
+        if (!m.time) {
+          Sound.play('asleep');
+          this.onProgress(this.sleepers.filter(s => s.time > 0).length, this.sleepers.length);
+        }
+      }
+      const blink = !this.open && m.time > 0 && m.time < 3 && Math.sin(m.time * 14) < 0;
+      const goal = m.time > 0 ? (this.open ? 1 : 0.55 + 0.45 * m.time / this.awake) * (blink ? 0.45 : 1) : 0;
+      m.shown += (goal - m.shown) * Math.min(1, dt * 9);
+      m.jump = Math.max(0, (m.jump || 0) - dt);
+      const on = m.shown > 0.3, size = 2.1 * (1 + Math.sin(m.jump / 0.4 * Math.PI) * 0.22);
+      bright.visible = on;
+      dark.visible = !on;
+      bright.scale.setScalar(size);
+      pool.visible = m.shown > 0.02;
+      pool.scale.setScalar(Math.max(0.01, m.shown));
+      light.intensity = m.shown * 0.9;
+    });
+    if (this.sleepers.length && this.open) this.sun.intensity += (Marsh.look.light - this.sun.intensity) * Math.min(1, dt * 1.5);
   },
 
   ignite(lantern) {
@@ -444,7 +494,7 @@ const Forest = {
   // Flames, and sparkles that drift along the beam
   animate(dt, time) {
     if (!Dialogue.open) this.slideBlocks(dt);
-    if (this.marsh) { Marsh.live(dt, this); this.drySplats(dt); }
+    if (this.marsh) { Marsh.live(dt, this); this.drySplats(dt); if (!Dialogue.open) this.doze(dt); }
     if (this.haze && this.haze.now < this.haze.goal) this.liftFog(Math.min(this.haze.goal, this.haze.now + dt * 0.3));
     this.lanterns.forEach(l => { if (l.flame) Effects.burn(l.flame, dt); });
     this.spots.forEach((s, i) => {
@@ -554,10 +604,12 @@ const Forest = {
 
   // Middle of the gravel. Usually the middle of the road, but it curves to the ends of the wooden bridges
   trail(z) {
-    if (!this.planks.length) return this.center(z);
     if (!this.knots) {
+      // bridges inside a clearing do not bend the road
+      const lines = this.planks.filter(line => !this.room || line.every(([x, at]) => Math.hypot(x - this.center(this.room.z), at - this.room.z) > this.room.radius));
+      if (!lines.length) return this.center(z);
       const ends = [], aside = ([x, at]) => [at, x - this.center(at)];
-      this.planks.forEach(line => ends.push(aside(line[0]), aside(line[line.length - 1])));
+      lines.forEach(line => ends.push(aside(line[0]), aside(line[line.length - 1])));
       this.knots = [[ends[0][0] + 7, 0], ...ends, [ends[ends.length - 1][0] - 7, 0]];
     }
     const k = this.knots;

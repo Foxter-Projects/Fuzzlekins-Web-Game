@@ -123,6 +123,20 @@
       "text": "Those lanterns... maybe their light can clear the fog."
     }
   ],
+  "level10": [
+    {
+      "who": "Pip",
+      "text": "It is so dark here. Even the big mushrooms are asleep."
+    },
+    {
+      "who": "Pip",
+      "text": "A Spark might wake them up! But they look very sleepy..."
+    },
+    {
+      "who": "Pip",
+      "text": "I need to get them all glowing at the same time."
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

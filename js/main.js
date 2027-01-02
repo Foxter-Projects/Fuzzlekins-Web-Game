@@ -178,6 +178,7 @@
       ? 'The path is open. Keep going!'
       : level.beam ? 'Spark the mirrors to guide the light'
       : level.beams ? `Guide the light to the crystals: ${lit} / ${all}`
+      : level.mushrooms ? `Wake all the mushrooms: ${lit} / ${all}`
       : level.spots ? `Push the ice blocks onto the marks: ${lit} / ${all}`
       : `Spark the lanterns${level.thick ? ' to clear the fog' : ''}: ${lit} / ${all}`);
     };
@@ -197,7 +198,7 @@
     el('reset').hidden = !Forest.blocks.length;
     blockHint = false;
     if (level.arena) setQuest(level.ice ? 'Follow the path onto the ice' : 'Follow the path to the clearing');
-    else count(0, level.beam ? 1 : (level.beams || level.spots || level.lanterns).length);
+    else count(0, level.beam ? 1 : (level.beams || level.spots || level.mushrooms || level.lanterns).length);
     Combat.start({
       scene, area: Forest,
       spawns: stage ? [] : level.enemies.map(([type, x, z]) => [type, x + Forest.center(z), z]),

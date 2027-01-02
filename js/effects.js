@@ -34,7 +34,7 @@ const Effects = {
       return inside * fade(Math.hypot(x, y), 0.9);
     });
     const glow = (map, tint) => new THREE.SpriteMaterial({ map, color: tint, transparent: true, depthWrite: false, fog: false });
-    this.glows = { blue: glow(round, 0x35b8ff), purple: glow(round, 0xa63dff), orange: glow(round, 0xff8a2a), warm: glow(round, 0xffb03a), white: glow(round, 0xffffff) };
+    this.glows = { blue: glow(round, 0x35b8ff), purple: glow(round, 0xa63dff), orange: glow(round, 0xff8a2a), green: glow(round, 0x5dff8a), warm: glow(round, 0xffb03a), white: glow(round, 0xffffff) };
     this.rays = glow(rays, 0x9fe6ff);
     this.disc = new THREE.MeshBasicMaterial({ map: round, color: 0x58c8ff, transparent: true, depthWrite: false, fog: false });
     this.band = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -347,6 +347,19 @@ const Effects = {
     this.burst(at, 18, { color: mud, size: 0.14, push: 4.2, lift: 4.2, life: 0.65, fall: 12, spread: 0.3 });
     this.burst(at, 5, { from: this.smoke, color: [0x8d6c48, 0x735539], size: 0.24, push: 2, life: 0.4, grow: 0.7 });
     this.wave(x, z, radius * 1.1, 0xb98d5e, 0.35);
+  },
+
+  // A green spore in an orange light that says: danger
+  spore() {
+    if (!this.sporeShape) this.sporeShape = Models.part(16).add(Models.ball(0.2, 1), 0x7dff9a, { rough: 0.16, vary: 0.14 }).add(Models.ball(0.09, 0), 0xe4ffe0, { at: [-0.07, 0.12, 0.07] }).mesh(Models.bright);
+    const group = new THREE.Group();
+    group.add(this.sporeShape.clone());
+    this.glow('orange', 1.5, group);
+    return group;
+  },
+  popSpore(at) {
+    this.burst(at, 9, { color: [0x7dff9a, 0xc8ffd0, 0x4fd67a], size: 0.085, push: 2.6, lift: 1, life: 0.45, fall: 3 });
+    this.pop('green', at, 1.7, 0.22);
   },
 
   // Pieces of ice armour fly off. all: the last piece breaks

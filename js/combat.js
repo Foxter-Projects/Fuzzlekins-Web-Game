@@ -10,6 +10,7 @@ const Combat = {
   bolts: [],
   shots: [],          // pinecones fired by enemies
   traps: [],          // root traps on the ground
+  spores: [],         // green spores that float after Pip
   balls: [],          // ice thrown by Ice Lump
   hotSpikes: new THREE.Color(0xff9a4d),
   coldSpikes: new THREE.Color(0x8fd4f2),
@@ -106,6 +107,8 @@ const Combat = {
     this.traps.forEach(t => this.scene.remove(t.mesh));
     this.balls.forEach(b => this.scene.remove(b.mesh, b.mark));
     this.foes.forEach(f => this.dropAims(f));
+    this.spores.forEach(s => this.scene.remove(s.mesh));
+    this.spores = [];
     this.balls = [];
     this.traps = [];
     this.rooted = -9;
@@ -165,7 +168,7 @@ const Combat = {
     const nearest = (list, range) => list
       .filter(v => p.distanceTo(v) < range && (!this.area.clear || this.area.clear(p, v)))
       .sort((a, b) => p.distanceTo(a) - p.distanceTo(b))[0];
-    return nearest(this.foes.filter(f => !f.shielded && !f.misty && !(f.air > 0)).map(f => f.model.position), 9) ||
+    return nearest(this.foes.filter(f => !f.shielded && !f.misty && !(f.air > 0)).map(f => f.model.position).concat(this.spores.map(s => s.at)), 9) ||
       nearest(this.targets().map(t => t.position), 8);
   },
 
@@ -210,6 +213,7 @@ const Combat = {
     Player.castTime = 0.4;
     const p = Player.model.position;
     Effects.flash(p.x, p.z, this.flashRadius);
+    this.spores.filter(s => p.distanceTo(s.at) < this.flashRadius).forEach(s => this.popSpore(s));
     [...this.foes].forEach(f => {
       if (!this.active || f.shielded) return;
       const e = f.model.position;
@@ -557,6 +561,56 @@ const Combat = {
     }
   },
 
+  // Sporeling: his cap lights up, then three slow spores float after Pip
+  sporify(f, d, dx, dz, step, dt) {
+    f.warn.visible = f.windup > 0;
+    if (f.windup > 0) {
+      f.windup -= dt;
+      f.warn.scale.setScalar(2.2 + (1 - f.windup / f.full) * 2.4);
+      if (f.windup > 0) return;
+      f.rest = 3.6;
+      Sound.play('spores');
+      const e = f.model.position, base = Math.atan2(dx, dz);
+      [-0.9, 0, 0.9].forEach(turn => {
+        const mesh = Effects.spore(), a = base + turn;
+        mesh.position.set(e.x, 1.5, e.z);
+        this.scene.add(mesh);
+        this.spores.push({ mesh, at: new THREE.Vector3(e.x, 0, e.z), vx: Math.sin(a) * 4.5, vz: Math.cos(a) * 4.5, life: 6.5, age: Math.random() * 6 });
+      });
+    } else if (f.rest <= 0 && d < 8.5 && this.spores.length < 4 && !this.foes.some(o => o !== f && o.stats.sporer && o.windup > 0)) {
+      f.windup = f.full = 1.1;
+      Sound.play('sporeUp');
+    } else if (d > 7) step(1);
+    else if (d < 4.5) step(-1);
+  },
+
+  moveSpores(dt) {
+    const list = this.spores, p = Player.model.position;
+    for (let i = list.length - 1; i >= 0 && this.spores === list; i--) {       // stops if the level restarts
+      const s = list[i], dx = p.x - s.at.x, dz = p.z - s.at.z, d = Math.hypot(dx, dz) || 1, pace = 2.7;
+      s.life -= dt;
+      s.age += dt;
+      const turn = Math.min(1, dt * 1.8);
+      s.vx += (dx / d * pace - s.vx) * turn;
+      s.vz += (dz / d * pace - s.vz) * turn;
+      s.at.x += s.vx * dt;
+      s.at.z += s.vz * dt;
+      s.mesh.position.set(s.at.x, 1 + Math.sin(s.age * 2.6) * 0.16, s.at.z);
+      s.mesh.rotation.y += dt * 2;
+      s.mesh.scale.setScalar(Math.max(0.01, Math.min(1, s.life * 1.5)));
+      const hit = d < 0.7;
+      if (!hit && s.life > 0) continue;
+      this.popSpore(s);
+      if (hit && this.safe <= 0) this.hurt();
+    }
+  },
+  popSpore(s) {
+    this.scene.remove(s.mesh);
+    this.spores.splice(this.spores.indexOf(s), 1);
+    Effects.popSpore(s.mesh.position);
+    Sound.play('popSpore');
+  },
+
   // Trees, rocks and ice stop everything enemies throw
   stopped(x, z) {
     return !!((this.area.inTrees && this.area.inTrees(x, z)) || (this.area.inIce && this.area.inIce(x, z)) ||
@@ -591,7 +645,7 @@ const Combat = {
       if (f.lanes) { f.lanes.forEach(l => { l.visible = false; }); f.blow = 0; this.windy = false; }
       if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
-    } else if (f.stats.slammer || f.stats.caster || f.stats.lobber || f.stats.blower) {
+    } else if (f.stats.slammer || f.stats.caster || f.stats.lobber || f.stats.blower || f.stats.sporer) {
       f.model.rotation.z = 0;
       const step = way => {
         e.x += dx / (d || 1) * f.stats.speed * way * dt;
@@ -599,6 +653,7 @@ const Combat = {
       };
       if (f.stats.slammer) this.slam(f, d, step, dt);
       else if (f.stats.lobber) this.lob(f, d, dx, dz, step, dt);
+      else if (f.stats.sporer) this.sporify(f, d, dx, dz, step, dt);
       else if (f.stats.blower) this.bluster(f, d, dx, dz, step, dt);
       else this.cast(f, d, step, dt);
     } else if (f.stats.dasher) {
@@ -764,6 +819,7 @@ const Combat = {
     this.moveShots(dt);
     this.moveTraps(dt);
     this.moveBalls(dt);
+    this.moveSpores(dt);
     if (this.area.ring) {
       const look = this.area.ring.material, fast = Math.min(1, dt * 5);
       look.color.lerp(this.windy ? this.hotSpikes : this.coldSpikes, fast);
@@ -788,11 +844,13 @@ const Combat = {
         Sound.play('mistPass');
         this.hintMist();
       }
-      const target = this.targets().find(t => near(t.position));
+      const spore = !foe && this.spores.find(s => near(s.at));
+      if (spore) this.popSpore(spore);
+      const target = !foe && !spore && this.targets().find(t => near(t.position));
       const ice = !foe && !target && this.area.inIce && this.area.inIce(at.x, at.z);
-      if (foe || target || ice || b.life <= 0) {
+      if (foe || spore || target || ice || b.life <= 0) {
         this.scene.remove(b.mesh);
-        Effects.land(b.mesh, !!(foe || target || ice));
+        Effects.land(b.mesh, !!(foe || spore || target || ice));
         this.bolts.splice(i, 1);
         if (foe) this.damage(foe, 1);
         else if (target) this.area.hit(target);

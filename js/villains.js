@@ -636,6 +636,50 @@ const Villains = {
     l.armLeft.rotation.x = l.armRight.rotation.x = f.air > 0 ? -1.2 : 0;
   },
 
+  // Sporeling: a chubby creature under a huge mushroom cap. The green spots light up before he lets spores out
+  sporeling() {
+    const skin = 0x665c80, cap = 0xa8544e, dark = 0x8a423f, gill = 0xe2d4b4, spot = 0x8dffa6, { ball, spike, tube } = Models;
+    const j = this.skeleton({ hip: 0.42, neck: 0.84, shoulder: [0.38, 0.7, 0.04], leg: [0.2, 0.3, 0] });
+    j.torso.add(Models.part(181)
+      .add(ball(0.42), skin, { at: [0, 0.04, 0], size: [1.05, 0.98, 0.95], rough: 0.05, vary: 0.12 })
+      .add(ball(0.03, 0), 0x3f3654, { at: [0, -0.04, 0.41] }).mesh());
+    const head = Models.part(183)
+      .add(ball(0.42), skin, { at: [0, 0.18, 0], size: [1.12, 0.84, 0.98], rough: 0.05, vary: 0.12 })
+      .add(new THREE.BoxGeometry(0.14, 0.024, 0.02), 0x1b1528, { at: [0.065, 0.02, 0.415], turn: [0, 0.2, -0.25] })
+      .add(new THREE.BoxGeometry(0.14, 0.024, 0.02), 0x1b1528, { at: [-0.065, 0.02, 0.415], turn: [0, -0.2, 0.25] });
+    j.head.add(head.mesh());
+    this.eyes(j.head, { x: 0.18, y: 0.2, z: 0.38, size: 0.115, brow: 0x40385a });
+    const hat = new THREE.Group(), top = Models.part(185), spots = Models.part(186);
+    hat.name = 'hat';
+    hat.position.set(0, 0.56, -0.14);
+    hat.rotation.x = -0.42;          // tipped back, so the camera above can see his face
+    top.add(new THREE.SphereGeometry(0.95, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), cap, { size: [1, 0.78, 1], rough: 0.05, vary: 0.12 })
+      .add(new THREE.CylinderGeometry(0.97, 0.9, 0.12, 14, 1, true), dark, { at: [0, -0.03, 0], vary: 0.12 })
+      .add(new THREE.CylinderGeometry(0.91, 0.3, 0.2, 14, 1, true), gill, { at: [0, -0.16, 0], vary: 0.12 });
+    [[0, 0.1, 0.25], [0.5, 0.7, 0.2], [0.5, 2.1, 0.24], [0.52, 3.5, 0.2], [0.5, 4.9, 0.25], [0.86, 1.4, 0.15], [0.86, 2.9, 0.17], [0.86, 4.2, 0.14], [0.86, 5.6, 0.17]].forEach(([tilt, a, r]) => {
+      const t = tilt * 1.35, x = Math.sin(t) * Math.sin(a), y = Math.cos(t), z = Math.sin(t) * Math.cos(a);
+      spots.add(ball(r, 1), spot, { at: [x * 0.93, y * 0.73, z * 0.93], size: [1, 0.3, 1], turn: [Math.cos(a) * t, 0, -Math.sin(a) * t], vary: 0.06 });
+    });
+    const lights = new THREE.Group();
+    lights.name = 'spots';
+    lights.add(spots.mesh(Models.bright));
+    hat.add(top.mesh(), lights);
+    j.head.add(hat);
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      j['arm' + n].rotation.z = 0.5 * s;
+      j['arm' + n].add(this.arm(skin, s, 0.3, 0.1).mesh());
+      j['leg' + n].add(this.leg(skin, s, 0.3, 0.14).mesh());
+    });
+    return j.root;
+  },
+
+  // The cap swells and shines, then bounces as the spores fly out
+  shine(f) {
+    const t = f.windup > 0 ? 1 - f.windup / f.full : 0, l = f.limbs, bounce = f.strike > 0 ? -0.3 : t * 0.16;
+    l.hat.scale.set(1 + t * 0.12, 1 + bounce, 1 + t * 0.12);
+    l.spots.scale.setScalar(1 + t * 0.05 + (f.windup > 0 ? Math.sin(f.time * 24) * 0.02 * t : 0));
+  },
+
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
   puffUp(f, dt) {
     const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
@@ -660,6 +704,7 @@ const Villains = {
     spitter:     { rest: [0.04, -0.7, -0.7], ready: [-0.28, -1.5, -1.5], strike: [0.5, 0.2, 0.2] },
     wisp:        { rest: [0.12, -0.9, -0.9], ready: [-0.35, -2.3, -2.3], strike: [0.7, -1.5, -1.5] },
     hopper:      { rest: [0, 0, 0], ready: [-0.12, 0, 0], strike: [0.1, 0, 0] },
+    sporeling:   { rest: [0.03, -0.5, -0.5], ready: [-0.16, -1.7, -1.7], strike: [0.35, -0.3, -0.3] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     lump:        { rest: [0.06, -0.2, -0.2], ready: [-0.22, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     puff:        { rest: [0.02, -0.5, -0.3], ready: [-0.3, -1.1, -1.1], strike: [0.3, -0.5, -0.5] },
@@ -705,5 +750,6 @@ const Villains = {
     if (f.limbs.cloud) this.drift(f, dt);
     f.model.scale.y = f.model.scale.x * (f.hitTime > 0 ? 0.82 : 1);  // squashes when hit
     if (f.stats.hopper) this.leap(f);
+    if (f.stats.sporer) this.shine(f);
   }
 };
