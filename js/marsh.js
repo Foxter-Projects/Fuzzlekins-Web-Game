@@ -164,6 +164,28 @@ const Marsh = {
     return group;
   },
 
+  // An old mirror in a wooden frame with vines. The real ones and the Mimic Moss use the same one
+  glass: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x2c5a66 }),
+  mirrorPanel() {
+    if (!this.panelShape) {
+      const frame = Models.part(191), face = Models.part(192), oval = [1.15, 1, 1], flat = [Math.PI / 2, 0, 0];
+      for (let i = 0; i < 12; i++) {
+        const a = (i + 0.5) / 12 * Math.PI * 2;
+        frame.add(Scenery.box(0.44, 0.15, 0.2), i % 3 ? 0x94673f : 0x7c5433, { at: [Math.sin(a) * 0.74, Math.cos(a) * 0.64, 0], turn: [0, 0, -a], vary: 0.12 });
+      }
+      [[-0.62, 0.42, 0.7], [0.66, 0.36, -0.8], [0.6, -0.42, 0.8], [-0.7, -0.3, -0.5]].forEach(([x, y, turn]) =>
+        frame.add(new THREE.TorusGeometry(0.14, 0.035, 4, 7), 0x6f9440, { at: [x, y, 0], turn: [0.3, turn, 0], vary: 0.12 }));
+      face.add(new THREE.CylinderGeometry(0.64, 0.64, 0.07, 14), 0xbfe6ee, { turn: flat, size: oval, vary: 0.1 });
+      this.panelShape = new THREE.Group();
+      this.panelShape.add(frame.mesh(Scenery.stuff), face.mesh(this.glass));
+    }
+    return this.panelShape.clone();
+  },
+  mirrorPost() {
+    return this.postShape || (this.postShape = Models.part(193).add(Models.tube(0.1, 0.15, 0.7, 5), 0x7c5433, { at: [0, 0.3, 0], vary: 0.12 })
+      .add(Models.ball(0.24, 0), 0x6a8f48, { at: [0.1, 0.05, 0.08], size: [1.3, 0.6, 1.2], rough: 0.2, vary: 0.13 }).mesh(Scenery.stuff));
+  },
+
   // Everything beside the path. area = Forest: knows where the road, its edges and the mud are
   grow(scene, area, from, to) {
     const dead = [], leafy = [], bushes = [], glow = [], pools = [], heaps = [], reeds = [], lilies = [];

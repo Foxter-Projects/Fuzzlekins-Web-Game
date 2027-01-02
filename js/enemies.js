@@ -10,6 +10,7 @@ const Enemies = {
     wisp:        { name: 'Mist Wisp', hp: 3, speed: 2, size: 0.95, misty: true },
     hopper:      { name: 'Mudhopper', hp: 3, speed: 2, size: 0.9, hopper: true },
     sporeling:   { name: 'Sporeling', hp: 3, speed: 1.5, size: 0.9, sporer: true },
+    mimic:       { name: 'Mimic Moss', hp: 3, speed: 2, size: 0.95, mimic: true },
     hulk:        { name: 'Stump Hulk', hp: 18, speed: 2.0, size: 1.5, boss: true, slammer: true },
     snag:        { name: 'Snag', hp: 30, speed: 2.2, size: 1.3, boss: true, caster: true, helpers: 'thornling' },
     lump:        { name: 'Ice Lump', hp: 15, speed: 1.7, size: 1.5, boss: true, lobber: true, ice: 9 },
@@ -31,7 +32,8 @@ const Enemies = {
     model.scale.setScalar(stats.size);
     const warn = stats.misty ? Effects.glow('orange', 3.6, model, 1) : stats.sporer ? Effects.glow('green', 3.6, model, 1.5) : null;      // light before an attack
     if (warn) warn.visible = false;
-    return { type, stats, model, limbs, lane, lanes, blow: 0, warn, misty: !!stats.misty, ice: stats.ice || 0, dash: 0, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false,
+    if (stats.mimic) limbs.disguise.scale.setScalar(1 / stats.size);      // as big as a real mirror
+    return { type, stats, model, limbs, glow, disguised: !!stats.mimic, turned: 0, sweep: 0, tilt: Math.round(x + z) % 2 ? Math.PI / 4 : -Math.PI / 4, lane, lanes, blow: 0, warn, misty: !!stats.misty, ice: stats.ice || 0, dash: 0, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false,
       home: { x, z }, time: Math.random() * 3, walk: 0, stride: 0, strike: 0, hitTime: 0, pose: [...Villains.poses[type].rest] };
   },
 

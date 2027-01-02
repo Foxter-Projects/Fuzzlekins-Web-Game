@@ -148,6 +148,7 @@ const Forest = {
 
     // Each light: where it starts, the mirrors on its way and where it must arrive
     this.mirrors = [];
+    this.fakes = (level.enemies || []).filter(([type]) => type === 'mimic').map(([, x, z]) => ({ x: x + this.center(z), z, half: 0.3 }));      // Mimic Moss: they stop the light
     this.lights = (level.beams || (level.beam ? [level.beam] : [])).map(beam => {
       const shift = this.center(beam.source[1]);        // the road is straight here
       const move = ([x, z, tilt]) => [x + shift, z, tilt];
@@ -164,8 +165,12 @@ const Forest = {
       light.receiver = post(light.goal, 0x55607a);      // where it must arrive
       const glass = mat(0xcfefff, 0x35708a);
       light.mirrors = beam.mirrors.map(move).map(([x, z, tilt]) => {
-        add(new THREE.CylinderGeometry(0.1, 0.14, 0.7, 5), wood, x, 0.35, z);
-        const panel = add(new THREE.BoxGeometry(1.4, 0.8, 0.15), glass, x, 1.1, z);
+        const old = marsh && Marsh.mirrorPost().clone(), panel = marsh ? Marsh.mirrorPanel() : add(new THREE.BoxGeometry(1.4, 0.8, 0.15), glass, x, 1.1, z);
+        if (old) {
+          old.position.set(x, 0, z);
+          panel.position.set(x, 1.2, z);
+          scene.add(old, panel);
+        } else add(new THREE.CylinderGeometry(0.1, 0.14, 0.7, 5), wood, x, 0.35, z);
         panel.rotation.y = tilt === '/' ? Math.PI / 4 : -Math.PI / 4;
         this.obstacles.push({ x, z, r: 0.5 });
         return { position: new THREE.Vector3(x, 0, z), panel, tilt, light };
@@ -261,6 +266,12 @@ const Forest = {
     if (this.haze) this.haze.goal = lit / this.lanterns.length;
     if (lit === this.lanterns.length) this.unlock();
     this.onProgress(lit, this.lanterns.length);
+  },
+
+  // A Mimic Moss jumped out: the light can pass now
+  reveal(at) {
+    this.fakes = this.fakes.filter(o => Math.hypot(o.x - at.x, o.z - at.z) > 0.5);
+    this.moved = true;
   },
 
   turn(mirror) {
@@ -531,7 +542,7 @@ const Forest = {
         const [along, aside] = ahead(m.position.x, m.position.z);
         if (along > 0.1 && aside < 0.1 && along <= 14 && (!next || along < best)) { next = m; best = along; }
       });
-      this.blocks.concat(this.iceRocks).forEach(o => {
+      this.blocks.concat(this.iceRocks, this.fakes).forEach(o => {
         const [along, aside] = ahead(o.x, o.z), edge = o.half || 0.6;
         if (along > 0.1 && aside < edge + 0.05 && along - edge < best) { next = null; best = Math.max(0.1, along - edge); }
       });

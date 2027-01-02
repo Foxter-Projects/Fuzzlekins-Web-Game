@@ -636,6 +636,17 @@ const Villains = {
     l.armLeft.rotation.x = l.armRight.rotation.x = f.air > 0 ? -1.2 : 0;
   },
 
+  // Stands still as a mirror, but he can not stop himself from shivering now and then
+  pretend(f) {
+    const l = f.limbs, hidden = f.disguised;
+    l.disguise.visible = hidden;
+    l.torso.visible = l.legLeft.visible = l.legRight.visible = f.glow.visible = !hidden;
+    if (!hidden) return;
+    const beat = f.time % 3.6, shiver = beat < 0.55 ? Math.sin(beat * 46) * 0.07 * (1 - beat / 0.55) : 0;
+    l.fake.rotation.set(0, f.tilt + shiver, shiver);
+    if (shiver && Math.random() < 0.08) Effects.leaf(f.model.position);
+  },
+
   // Sporeling: a chubby creature under a huge mushroom cap. The green spots light up before he lets spores out
   sporeling() {
     const skin = 0x665c80, cap = 0xa8544e, dark = 0x8a423f, gill = 0xe2d4b4, spot = 0x8dffa6, { ball, spike, tube } = Models;
@@ -680,6 +691,59 @@ const Villains = {
     l.spots.scale.setScalar(1 + t * 0.05 + (f.windup > 0 ? Math.sin(f.time * 24) * 0.02 * t : 0));
   },
 
+  // Mimic Moss: a mossy creature with a mirror on his back. 'disguise' is the mirror he pretends to be
+  mimic() {
+    const skin = 0x665c80, moss = [0x6f9440, 0x86ac4e, 0x5a7d38], { ball, spike } = Models;
+    const j = this.skeleton({ hip: 0.5, neck: 0.98, shoulder: [0.42, 0.86, 0.06], leg: [0.24, 0.38, 0] });
+    const leaves = (part, count, [x, y, z], [rx, ry, rz], long, down = 0) => {            // rows of pointed moss
+      for (let i = 0; i < count; i++) {
+        const a = i / count * Math.PI * 2;
+        part.add(spike(0.13, long * (0.85 + (i % 3) * 0.14)), moss[i % 3], { at: [x + Math.sin(a) * rx, y + Math.cos(i * 2.4) * ry, z + Math.cos(a) * rz], turn: [Math.cos(a) * (down ? 2.5 : 0.9), 0, -Math.sin(a) * (down ? 2.5 : 0.9)], vary: 0.14 });
+      }
+    };
+    const body = Models.part(195).add(ball(0.44), skin, { at: [0, 0.1, 0], size: [1.02, 1, 0.86], rough: 0.05, vary: 0.12 });
+    leaves(body, 11, [0, 0.36, 0], [0.42, 0.03, 0.38], 0.42, 1);
+    leaves(body, 10, [0, 0.02, 0], [0.43, 0.03, 0.38], 0.4, 1);
+    [-1, 1].forEach(s => body.add(Scenery.box(0.09, 0.44, 0.06), 0x7c5433, { at: [0.25 * s, 0.24, 0.37], turn: [-0.15, 0, 0.12 * s] }));      // straps
+    j.torso.add(body.mesh());
+    const back = new THREE.Group();
+    back.name = 'mirror';
+    back.add(Marsh.mirrorPanel());
+    back.position.set(0, 0.5, -0.52);
+    back.rotation.x = -0.12;
+    back.scale.set(0.98, 1.1, 1);
+    j.torso.add(back);
+
+    const head = Models.part(197)
+      .add(ball(0.42), skin, { at: [0, 0.22, 0.06], size: [1.1, 0.88, 0.95], rough: 0.05, vary: 0.12 })
+      .add(ball(0.4, 1), moss[0], { at: [0, 0.38, -0.1], size: [1.16, 0.84, 1], rough: 0.2, vary: 0.14 })
+      .add(new THREE.BoxGeometry(0.2, 0.028, 0.02), 0x1b1528, { at: [0, 0.07, 0.465] });
+    leaves(head, 11, [0, 0.5, -0.1], [0.34, 0.04, 0.3], 0.34);
+    [-1, 1].forEach(s => {
+      head.add(new THREE.BoxGeometry(0.13, 0.028, 0.02), 0x1b1528, { at: [0.155 * s, 0.1, 0.44], turn: [0, 0.35 * s, 0.5 * s] });      // grin
+      head.add(spike(0.13, 0.36), moss[1], { at: [0.42 * s, 0.14, 0.06], turn: [2.9, 0, 0.3 * s], vary: 0.14 });
+    });
+    [-0.24, -0.12, 0, 0.12, 0.24].forEach((x, i) => head.add(spike(0.1, 0.3), moss[i % 3], { at: [x, -0.1 + Math.abs(x) * 0.3, 0.34], turn: [Math.PI - 0.2, 0, 0], vary: 0.14 })       // beard
+      .add(spike(0.1, 0.3), moss[(i + 1) % 3], { at: [x * 1.3, 0.62 - Math.abs(x) * 0.4, 0.28], turn: [0.9, 0, -x * 2], vary: 0.14 }));
+    j.head.add(head.mesh());
+    this.eyes(j.head, { x: 0.19, y: 0.23, z: 0.42, size: 0.115, brow: 0x6f9440 });
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      const arm = this.arm(skin, s, 0.46, 0.11), leg = this.leg(skin, s, 0.38, 0.14);
+      arm.add(ball(0.2, 1), moss[1], { at: [0.03 * s, 0, 0], size: [1, 0.9, 1], rough: 0.25, vary: 0.14 });
+      [0, 1, 2].forEach(i => arm.add(spike(0.08, 0.26), moss[i], { at: [0.19 * s, -0.24 - i * 0.07, 0.04 + i * 0.03], turn: [0, 0, -0.8 * s], vary: 0.14 }));
+      leaves(leg, 5, [0, -0.06, 0], [0.13, 0, 0.13], 0.2, 1);
+      j['arm' + n].add(arm.mesh());
+      j['leg' + n].add(leg.mesh());
+    });
+    const disguise = new THREE.Group(), panel = Marsh.mirrorPanel();
+    disguise.name = 'disguise';
+    panel.name = 'fake';
+    panel.position.y = 1.2;
+    disguise.add(Marsh.mirrorPost().clone(), panel);
+    j.root.add(disguise);
+    return j.root;
+  },
+
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
   puffUp(f, dt) {
     const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
@@ -705,6 +769,7 @@ const Villains = {
     wisp:        { rest: [0.12, -0.9, -0.9], ready: [-0.35, -2.3, -2.3], strike: [0.7, -1.5, -1.5] },
     hopper:      { rest: [0, 0, 0], ready: [-0.12, 0, 0], strike: [0.1, 0, 0] },
     sporeling:   { rest: [0.03, -0.5, -0.5], ready: [-0.16, -1.7, -1.7], strike: [0.35, -0.3, -0.3] },
+    mimic:       { rest: [0.18, -0.35, -0.35], ready: [0.12, 0.5, 0.5], strike: [0.35, -1.2, -1.2] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     lump:        { rest: [0.06, -0.2, -0.2], ready: [-0.22, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     puff:        { rest: [0.02, -0.5, -0.3], ready: [-0.3, -1.1, -1.1], strike: [0.3, -0.5, -0.5] },
@@ -714,6 +779,8 @@ const Villains = {
   animate(f, dt) {
     const l = f.limbs, p = f.model.position, pose = this.poses[f.type];
     f.time += dt;
+    if (f.stats.mimic) this.pretend(f);
+    if (f.disguised) return;
     const moved = f.last ? Math.hypot(p.x - f.last.x, p.z - f.last.z) : 0;
     f.last = { x: p.x, z: p.z };
     const pace = dt ? moved / dt : 0;

@@ -322,6 +322,34 @@ const Effects = {
   },
   fillMark(mark, t) { mark.children[0].scale.setScalar(Math.max(0.01, t)); },
 
+  // Orange fan on the ground: the light of a Mimic Moss will sweep over it
+  fan(radius, half) {
+    const mark = this.mark(1), group = new THREE.Group(), shape = (inner, outer) => new THREE.RingGeometry(inner, outer, 24, 1, -half - Math.PI / 2, half * 2).rotateX(-Math.PI / 2);
+    group.add(new THREE.Mesh(shape(0.01, 1), mark.children[0].material), new THREE.Mesh(shape(0.01, 1), mark.children[0].material), new THREE.Mesh(shape(0.97, 1), mark.children[1].material));
+    [-1, 1].forEach(s => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.01, 1).translate(0, 0, 0.5), mark.children[1].material);
+      side.rotation.y = half * s;
+      group.add(side);
+    });
+    group.scale.set(radius, 1, radius);
+    this.fillMark(group, 0);
+    return group;
+  },
+  // The bright orange light itself, one step long. Stretch it to where it stops
+  ray() {
+    const group = new THREE.Group();
+    [[0.12, 0xfff2d8, 1], [0.34, 0xff9a3a, 0.5], [0.62, 0xff7a1a, 0.28]].forEach(([thick, color, opacity]) =>
+      group.add(new THREE.Mesh(new THREE.BoxGeometry(thick, thick, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 }))));
+    return group;
+  },
+  leaf(at) { this.burst({ x: at.x, y: 1.3, z: at.z }, 1, { color: [0x86ac4e, 0x6f9440], size: 0.09, push: 0.7, life: 0.9, fall: 2, spread: 0.3 }); },
+  // The disguise is gone: moss flies everywhere
+  unmask(at) {
+    this.burst({ x: at.x, y: 1.1, z: at.z }, 18, { color: [0x86ac4e, 0x6f9440, 0xa4c860, 0xbfe6ee], size: 0.14, push: 3.6, lift: 3, life: 0.7, fall: 8, spread: 0.4 });
+    this.pop('purple', { x: at.x, y: 1.1, z: at.z }, 3.2, 0.3);
+    this.wave(at.x, at.z, 2, 0xa4c860, 0.4);
+  },
+
   // A ball of ice breaks on the ground: big pieces, small pieces and snow
   shatter(x, z, radius) {
     const at = { x, y: 0.4, z };

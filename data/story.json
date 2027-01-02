@@ -137,6 +137,20 @@
       "text": "I need to get them all glowing at the same time."
     }
   ],
+  "level11": [
+    {
+      "who": "Pip",
+      "text": "So many old mirrors... Wait. Did that one just move?"
+    },
+    {
+      "who": "Pip",
+      "text": "Some of them are fake! Mimic Moss loves to pretend."
+    },
+    {
+      "who": "Pip",
+      "text": "A fake mirror stops the light. Flash will show me who is hiding!"
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

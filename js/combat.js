@@ -76,7 +76,7 @@ const Combat = {
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
-    this.mistHint = this.windHint = this.windy = false;
+    this.mistHint = this.mimicHint = this.windHint = this.windy = false;
     this.safe = 1; this.cooldown = 0; this.flashReady = 0; this.held = null;
     this.foes = spawns.map(([type, x, z]) => Enemies.create(type, x, z));
     this.foes.forEach(f => scene.add(f.model));
@@ -168,13 +168,14 @@ const Combat = {
     const nearest = (list, range) => list
       .filter(v => p.distanceTo(v) < range && (!this.area.clear || this.area.clear(p, v)))
       .sort((a, b) => p.distanceTo(a) - p.distanceTo(b))[0];
-    return nearest(this.foes.filter(f => !f.shielded && !f.misty && !(f.air > 0)).map(f => f.model.position).concat(this.spores.map(s => s.at)), 9) ||
+    return nearest(this.foes.filter(f => !f.shielded && !f.misty && !f.disguised && !(f.air > 0)).map(f => f.model.position).concat(this.spores.map(s => s.at)), 9) ||
       nearest(this.targets().map(t => t.position), 8);
   },
 
-  // things a Spark can switch: lanterns and mirrors
+  // things a Spark can switch: lanterns and mirrors. A Mimic Moss looks like a mirror, so he is here too
   targets() {
-    return this.area.targets ? this.area.targets() : [];
+    const fakes = this.foes.filter(f => f.disguised).map(f => ({ position: f.model.position, fake: f }));
+    return (this.area.targets ? this.area.targets() : []).concat(fakes);
   },
 
   // Nothing else to aim at: the Spark flies at a Mist Wisp, but only goes through its cloud
@@ -219,6 +220,7 @@ const Combat = {
       const e = f.model.position;
       const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
       if (d < this.flashRadius) {
+        if (f.disguised) this.unmask(f);
         const push = f.stats.boss ? 0.4 : 1.5;        // bosses shake it off sooner
         f.stun = f.stats.boss ? 1 : 2; f.windup = 0;
         if (f.stats.misty) {                          // the cloud is gone for a while
@@ -383,6 +385,7 @@ const Combat = {
     else if (d < 3.5) step(-0.8);
   },
   dropAims(f) {                                         // stunned: nothing is thrown
+    if (f.ray) { this.scene.remove(f.ray); f.ray = null; }
     (f.aims || []).forEach(a => this.scene.remove(a.mark));
     f.aims = [];
   },
@@ -611,6 +614,61 @@ const Combat = {
     Sound.play('popSpore');
   },
 
+  // Mimic Moss: the disguise is over. Flash finds him safely, because it also stuns him
+  unmask(f) {
+    f.disguised = false;
+    f.awake = true;
+    f.rest = 0.5;
+    Effects.unmask(f.model.position);
+    Sound.play('unmask');
+    if (this.area.reveal) this.area.reveal(f.home);
+    if (!this.mimicHint) { this.mimicHint = true; this.say('That mirror was a Mimic Moss!'); }
+  },
+  // He turns his back, catches the light in his mirror and sweeps it over the orange fan
+  dazzle(f, d, dx, dz, dt) {
+    const e = f.model.position, reach = 6.2, half = 0.6, time = 0.5, p = Player.model.position;
+    const round = f.windup > 0 || f.sweep > 0 ? 1 : 0;
+    f.turned += Math.max(-dt * 5, Math.min(dt * 5, round - f.turned));
+    if (f.sweep > 0) {
+      f.sweep -= dt;
+      const way = Math.atan2(f.wayX, f.wayZ), turn = way - half + (1 - Math.max(0, f.sweep) / time) * half * 2;
+      const far = this.reach(e, Math.sin(turn), Math.cos(turn), reach);
+      f.ray.visible = true;
+      f.ray.position.set(e.x, 1, e.z);
+      f.ray.rotation.y = turn;
+      f.ray.scale.z = far;
+      f.strike = 0.1;
+      const off = Math.atan2(dx, dz) - turn;
+      if (d < far + 0.3 && Math.abs(Math.sin(off)) * d < 0.55 && Math.cos(off) > 0 && this.safe <= 0) this.hurt();
+      if (f.sweep <= 0) { f.rest = 2.1; this.dropAims(f); }
+    } else if (f.windup > 0) {
+      f.windup -= dt;
+      const mark = f.aims[0].mark;
+      if (f.windup > 0.65) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); }       // then the fan stays
+      mark.position.set(e.x, 0.12, e.z);
+      mark.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      Effects.fillMark(mark, 1 - Math.max(0, f.windup) / f.full);
+      if (f.windup <= 0) { f.sweep = time; Sound.play('ray'); }
+    } else if (f.rest <= 0 && d < 5.5 && !this.foes.some(o => o !== f && o.stats.mimic && (o.windup > 0 || o.sweep > 0))) {
+      f.windup = f.full = 1.35;
+      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1);
+      this.dropAims(f);
+      const mark = Effects.fan(reach, half);
+      f.ray = Effects.ray();
+      f.ray.visible = false;
+      this.scene.add(mark, f.ray);
+      mark.position.set(e.x, 0.12, e.z);
+      mark.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      f.aims = [{ mark }];
+      Sound.play('shine');
+    } else {
+      const way = d > 4.5 ? 1 : d < 2.6 ? -0.7 : 0;
+      e.x += dx / (d || 1) * f.stats.speed * way * dt;
+      e.z += dz / (d || 1) * f.stats.speed * way * dt;
+    }
+    f.model.rotation.y = (round ? Math.atan2(f.wayX, f.wayZ) : Math.atan2(dx, dz)) + f.turned * Math.PI;
+  },
+
   // Trees, rocks and ice stop everything enemies throw
   stopped(x, z) {
     return !!((this.area.inTrees && this.area.inTrees(x, z)) || (this.area.inIce && this.area.inIce(x, z)) ||
@@ -625,6 +683,10 @@ const Combat = {
   move(f, dt) {
     const e = f.model.position, p = Player.model.position;
     const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
+    if (f.disguised) {                     // pretends to be a mirror until Pip comes close
+      if (d < 1.9) this.unmask(f);
+      return;
+    }
     if (d < 11) f.awake = true;
     if (!f.awake) return;
     f.model.rotation.y = Math.atan2(dx, dz);
@@ -641,7 +703,8 @@ const Combat = {
       f.dash = 0;
       if (f.warn) f.warn.visible = false;
       if (f.aims && f.aims.length) this.dropAims(f);
-      f.air = f.high = 0;
+      f.air = f.high = f.sweep = f.turned = 0;
+      if (f.ray) f.ray.visible = false;
       if (f.lanes) { f.lanes.forEach(l => { l.visible = false; }); f.blow = 0; this.windy = false; }
       if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
@@ -659,6 +722,9 @@ const Combat = {
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
       this.skate(f, d, dx, dz, dt);
+    } else if (f.stats.mimic) {
+      f.model.rotation.z = 0;
+      this.dazzle(f, d, dx, dz, dt);
     } else if (f.stats.hopper) {
       f.model.rotation.z = 0;
       this.hop(f, d, dx, dz, dt);
@@ -836,7 +902,7 @@ const Combat = {
       Effects.fly(b.mesh, dt);
       b.life -= dt;
       const near = (v, size = 1) => Math.hypot(at.x - v.x, at.z - v.z) < 0.7 * Math.max(1, size);
-      const foe = this.foes.find(f => !f.misty && !(f.air > 0) && near(f.model.position, f.stats.size));
+      const foe = this.foes.find(f => !f.misty && !f.disguised && !(f.air > 0) && near(f.model.position, f.stats.size));
       const mist = !foe && !b.misted && this.foes.find(f => f.misty && near(f.model.position, f.stats.size));
       if (mist) {                                       // flies straight through the cloud
         b.misted = true;
@@ -853,6 +919,7 @@ const Combat = {
         Effects.land(b.mesh, !!(foe || spore || target || ice));
         this.bolts.splice(i, 1);
         if (foe) this.damage(foe, 1);
+        else if (target && target.fake) this.unmask(target.fake);
         else if (target) this.area.hit(target);
       }
     }
