@@ -2,9 +2,9 @@
 const Forest = {
   build(level, onProgress) {
     const scene = new THREE.Scene();
-    const lake = !!level.ice, night = lake ? 0x162a47 : 0x121a30;
+    const lake = !!level.ice, night = level.misty ? 0x30496b : lake ? 0x162a47 : 0x121a30;
     scene.background = new THREE.Color(night);
-    scene.fog = new THREE.Fog(night, 22, 42);
+    scene.fog = new THREE.Fog(night, level.misty ? 18 : 22, 42);
     scene.add(new THREE.HemisphereLight(0xaec4ff, 0x3a3860, 0.85));
 
     const mat = (color, glow) => new THREE.MeshLambertMaterial({
@@ -87,6 +87,19 @@ const Forest = {
       return { x, z, mark, done: false };
     });
 
+    this.mist = [];                         // pale mist that drifts low over the lake
+    if (level.misty) {
+      const look = new THREE.MeshBasicMaterial({ map: Scenery.picture(64, [214, 232, 246], (x, y) => 0.5 * Math.max(0, 1 - Math.hypot(x, y)) ** 1.2), transparent: true, depthWrite: false });
+      for (let z = -8, i = 0; z > -length; z -= 5.5, i++) {
+        const cloud = new THREE.Mesh(new THREE.PlaneGeometry(13, 7), look);
+        cloud.rotation.x = -Math.PI / 2;
+        cloud.userData.x = this.center(z) + (i % 2 ? 3.5 : -3.5);
+        cloud.position.set(cloud.userData.x, 0.5, z);
+        scene.add(cloud);
+        this.mist.push(cloud);
+      }
+    }
+
     onRoad(level.lanterns).forEach(([x, z]) => {
       scene.add(Models.part(12)
         .add(Models.tube(0.09, 0.14, 1.5, 6), Scenery.wood, { at: [x, 0.75, z], vary: 0.12 })
@@ -98,34 +111,33 @@ const Forest = {
       this.obstacles.push({ x, z, r: 0.4 });
     });
 
+    // Each light: where it starts, the mirrors on its way and where it must arrive
     this.mirrors = [];
-    this.beam = new THREE.Group();
-    scene.add(this.beam);
-    this.light = level.beam || null;
-    if (this.light) {
-      const shift = this.center(this.light.source[1]);    // the road is straight here
+    this.lights = (level.beams || (level.beam ? [level.beam] : [])).map(beam => {
+      const shift = this.center(beam.source[1]);        // the road is straight here
       const move = ([x, z, tilt]) => [x + shift, z, tilt];
-      this.light = { direction: level.beam.direction, source: move(level.beam.source),
-        goal: move(level.beam.goal), mirrors: level.beam.mirrors.map(move) };
-      const { source, goal, mirrors } = this.light;
+      const light = { direction: beam.direction, source: move(beam.source), goal: move(beam.goal),
+        beam: new THREE.Group(), segments: [], done: false };
+      scene.add(light.beam);
       const post = ([x, z], color) => {
         add(new THREE.CylinderGeometry(0.35, 0.45, 0.7, 6), wood, x, 0.35, z);
         const gem = add(new THREE.OctahedronGeometry(0.4), new THREE.MeshBasicMaterial({ color }), x, 1.2, z);
         this.obstacles.push({ x, z, r: 0.5 });
         return gem;
       };
-      post(source, 0x9beaff);                   // where the light starts
-      this.receiver = post(goal, 0x55607a);     // where it must arrive
+      post(light.source, 0x9beaff);                     // where the light starts
+      light.receiver = post(light.goal, 0x55607a);      // where it must arrive
       const glass = mat(0xcfefff, 0x35708a);
-      mirrors.forEach(([x, z, tilt]) => {
+      light.mirrors = beam.mirrors.map(move).map(([x, z, tilt]) => {
         add(new THREE.CylinderGeometry(0.1, 0.14, 0.7, 5), wood, x, 0.35, z);
         const panel = add(new THREE.BoxGeometry(1.4, 0.8, 0.15), glass, x, 1.1, z);
-        const mirror = { position: new THREE.Vector3(x, 0, z), panel, tilt };
         panel.rotation.y = tilt === '/' ? Math.PI / 4 : -Math.PI / 4;
-        this.mirrors.push(mirror);
         this.obstacles.push({ x, z, r: 0.5 });
+        return { position: new THREE.Vector3(x, 0, z), panel, tilt, light };
       });
-    }
+      this.mirrors.push(...light.mirrors);
+      return light;
+    });
 
     // thorn wall that blocks the exit
     const thornWall = z => {
@@ -145,13 +157,13 @@ const Forest = {
       this.backWall.visible = false;
     }
     this.scene = scene;
-    if (this.light) this.trace();
+    this.lights.forEach(l => this.trace(l));
     return this;
   },
 
   targets() {
     const unlit = this.lanterns.filter(l => !l.lit);
-    return this.light && !this.open ? unlit.concat(this.mirrors) : unlit;
+    return this.open ? unlit : unlit.concat(this.mirrors.filter(m => !m.light.done));
   },
 
   hit(target) {
@@ -177,9 +189,10 @@ const Forest = {
     Sound.play('mirror');
     mirror.tilt = mirror.tilt === '/' ? '\\' : '/';
     mirror.panel.rotation.y = mirror.tilt === '/' ? Math.PI / 4 : -Math.PI / 4;
-    this.trace();
+    this.trace(mirror.light);
   },
 
+  beamShape: new THREE.BoxGeometry(1, 1, 1),
   beamCore: new THREE.MeshBasicMaterial({ color: 0xffffff }),
   beamGlow: new THREE.MeshBasicMaterial({ color: 0x45bfff, transparent: true, opacity: 0.38, depthWrite: false }),
 
@@ -245,6 +258,7 @@ const Forest = {
     if (!this.fits(b, b.x + dx, b.z + dz)) return false;
     b.x += dx; b.z += dz;
     b.mesh.position.set(b.x, 0, b.z);
+    this.moved = true;
     this.settle(b, dx, dz);
     return true;
   },
@@ -297,6 +311,7 @@ const Forest = {
       b.vx = b.vz = b.pushed = 0;
       b.mesh.position.set(b.x, 0, b.z);
     });
+    this.moved = true;
     Sound.play('thud');
   },
 
@@ -309,47 +324,74 @@ const Forest = {
       gem.position.y = 1.5 + Math.sin(time * 2.5 + i) * 0.18;
       gem.rotation.y = time * 1.6;
     });
-    if (!this.light) return;
+    this.mist.forEach((m, i) => { m.position.x = m.userData.x + Math.sin(time * 0.16 + i * 1.7) * 2.2; });
+    if (!this.lights.length) return;
+    if (this.moved) {                       // a block slid: the light may be free now
+      this.moved = false;
+      this.lights.forEach(l => { if (!l.done) this.trace(l); });
+    }
     this.beamGlow.opacity = 0.36 + Math.sin(time * 3) * 0.07;
     this.sparkle = (this.sparkle || 0) - dt;
     if (this.sparkle > 0) return;
     this.sparkle = 0.09;
-    const s = this.segments[Math.floor(Math.random() * this.segments.length)], t = Math.random() * s.long;
+    const { segments } = this.lights[Math.floor(Math.random() * this.lights.length)];
+    const s = segments[Math.floor(Math.random() * segments.length)], t = Math.random() * s.long;
     Effects.bit(Effects.shards, { x: s.x + s.dx * t, y: 1.1, z: s.z + s.dz * t },
       { color: Math.random() < 0.5 ? 0xffffff : 0x45bfff, size: 0.075, life: 0.9, spread: 0.16, way: [s.dx, s.dz], push: 0.8, rise: 0.25 });
   },
 
-  // Follow the light from mirror to mirror. North is -z.
-  trace() {
-    this.beam.remove(...this.beam.children);
-    this.segments = [];                     // straight pieces of light, for the sparkles
-    let [x, z] = this.light.source, [dx, dz] = this.light.direction;
-    const goal = { position: new THREE.Vector3(this.light.goal[0], 0, this.light.goal[1]) };
+  // Follow a light from mirror to mirror. North is -z. Ice blocks and ice rocks stop it.
+  trace(light) {
+    light.beam.remove(...light.beam.children);
+    light.segments = [];                    // straight pieces of light, for the sparkles
+    let [x, z] = light.source, [dx, dz] = light.direction;
+    const goal = { position: new THREE.Vector3(light.goal[0], 0, light.goal[1]) };
     for (let bounce = 0; bounce < 8; bounce++) {
       let next = null, best = 6;
-      this.mirrors.concat(goal).forEach(m => {
-        const along = (m.position.x - x) * dx + (m.position.z - z) * dz;
-        const aside = Math.abs((m.position.x - x) * dz - (m.position.z - z) * dx);
+      const ahead = (ox, oz) => [(ox - x) * dx + (oz - z) * dz, Math.abs((ox - x) * dz - (oz - z) * dx)];      // how far, how much to the side
+      light.mirrors.concat(goal).forEach(m => {
+        const [along, aside] = ahead(m.position.x, m.position.z);
         if (along > 0.1 && aside < 0.1 && along <= 14 && (!next || along < best)) { next = m; best = along; }
       });
-      [[0.09, this.beamCore], [0.24, this.beamGlow], [0.44, this.beamGlow]].forEach(([thick, look]) => {
-        const line = new THREE.Mesh(new THREE.BoxGeometry(dx ? best : thick, thick, dz ? best : thick), look);
-        line.position.set(x + dx * best / 2, 1.1, z + dz * best / 2);
-        this.beam.add(line);
+      this.blocks.concat(this.iceRocks).forEach(o => {
+        const [along, aside] = ahead(o.x, o.z), edge = o.half || 0.6;
+        if (along > 0.1 && aside < edge + 0.05 && along - edge < best) { next = null; best = Math.max(0.1, along - edge); }
       });
-      this.segments.push({ x, z, dx, dz, long: best });
-      if (!next) return;
-      const glint = Effects.glow(next === goal ? 'warm' : 'white', 1.3, this.beam, 1.2);      // where the light lands
-      glint.position.x = next.position.x; glint.position.z = next.position.z;
-      if (next === goal) {
-        this.receiver.material.color.set(0xffd27a);
-        this.unlock();
-        this.onProgress(1, 1);
+      [[0.09, this.beamCore], [0.24, this.beamGlow], [0.44, this.beamGlow]].forEach(([thick, look]) => {
+        const line = new THREE.Mesh(this.beamShape, look);
+        line.scale.set(dx ? best : thick, thick, dz ? best : thick);
+        line.position.set(x + dx * best / 2, 1.1, z + dz * best / 2);
+        light.beam.add(line);
+      });
+      light.segments.push({ x, z, dx, dz, long: best });
+      const glint = (at, name) => {                     // where the light lands
+        const g = Effects.glow(name, 1.3, light.beam, 1.2);
+        g.position.x = at.x; g.position.z = at.z;
+      };
+      if (!next) {
+        if (best !== 6) glint({ x: x + dx * best, z: z + dz * best }, 'white');
         return;
       }
+      glint(next.position, next === goal ? 'warm' : 'white');
+      if (next === goal) { this.arrive(light); return; }
       x = next.position.x; z = next.position.z;
       [dx, dz] = next.tilt === '/' ? [-dz, -dx] : [dz, dx];
     }
+  },
+
+  // The light reached its crystal. It stays lit from now on
+  arrive(light) {
+    light.done = true;
+    light.receiver.material.color.set(0xffd27a);
+    const done = this.lights.filter(l => l.done).length;
+    if (done === this.lights.length) this.unlock();
+    else {
+      const at = light.receiver.position;
+      Effects.pop('warm', at, 3.5, 0.5);
+      Effects.wave(at.x, at.z, 2.4, 0xffd27a, 0.6);
+      Sound.play('crystal');
+    }
+    this.onProgress(done, this.lights.length);
   },
 
   unlock() {

@@ -170,12 +170,19 @@ const Combat = {
     return f && f.model.position;
   },
 
+  hintMist() {                                          // once in every level
+    if (this.mistHint) return;
+    this.mistHint = true;
+    this.say('Use Flash to blow the mist away!');
+  },
+
   spark() {
     if (this.cooldown > 0) return;
     this.cooldown = 0.4;
     Sound.play('spark');
     Player.castTime = 0.18;
     const pip = Player.model, t = this.aim() || this.nearMist();
+    if (this.nearMist()) this.hintMist();               // also when the Spark goes to a mirror
     const dir = new THREE.Vector3(Math.sin(pip.rotation.y), 0, Math.cos(pip.rotation.y));
     if (t) {
       dir.set(t.x - pip.position.x, 0, t.z - pip.position.z).normalize();
@@ -592,7 +599,7 @@ const Combat = {
         b.misted = true;
         Effects.ruffle(at);
         Sound.play('mistPass');
-        if (!this.mistHint) { this.mistHint = true; this.say('Use Flash to blow the mist away!'); }
+        this.hintMist();
       }
       const target = this.targets().find(t => near(t.position));
       const ice = !foe && !target && this.area.inIce && this.area.inIce(at.x, at.z);

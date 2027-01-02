@@ -148,10 +148,11 @@
     el('title').textContent = level.name;
     if (!level.arena || !checkpoint) Sound.music(level.ice ? 'lake' : 'forest');
     const count = (lit, all) => {
-      if (level.spots && lit === all) el('reset').hidden = true;      // nothing left to put back
+      if ((level.spots || level.beams) && lit === all) el('reset').hidden = true;      // nothing left to put back
       setQuest(lit === all
       ? 'The path is open. Keep going!'
       : level.beam ? 'Spark the mirrors to guide the light'
+      : level.beams ? `Guide the light to the crystals: ${lit} / ${all}`
       : level.spots ? `Push the ice blocks onto the marks: ${lit} / ${all}`
       : `Spark the lanterns: ${lit} / ${all}`);
     };
@@ -171,7 +172,7 @@
     el('reset').hidden = !Forest.blocks.length;
     blockHint = false;
     if (level.arena) setQuest('Follow the path to the clearing');
-    else count(0, level.beam ? 1 : (level.spots || level.lanterns).length);
+    else count(0, level.beam ? 1 : (level.beams || level.spots || level.lanterns).length);
     Combat.start({
       scene, area: Forest,
       spawns: stage ? [] : level.enemies.map(([type, x, z]) => [type, x + Forest.center(z), z]),
@@ -362,7 +363,7 @@
 
     if (!inVillage && !blockHint && !frozen && Combat.active && Forest.blocks.some(b => Math.hypot(b.x - me.x, b.z - me.z) < 4)) {
       blockHint = true;
-      Combat.say(Forest.spots.length ? 'Push the ice block onto the glowing mark' : 'Walk into the ice block to push it');
+      Combat.say(Forest.spots.length ? 'Push the ice block onto the glowing mark' : Forest.lights.length ? 'The ice block stops the light. Push it away!' : 'Walk into the ice block to push it');
     }
 
     const focus = me.clone();               // the camera stays behind when Pip leaves the level
