@@ -11,6 +11,7 @@ const Combat = {
   shots: [],          // pinecones fired by enemies
   traps: [],          // root traps on the ground
   spores: [],         // green spores that float after Pip
+  bubbles: [],        // mud bubbles from Bog Belly
   balls: [],          // ice thrown by Ice Lump
   hotSpikes: new THREE.Color(0xff9a4d),
   coldSpikes: new THREE.Color(0x8fd4f2),
@@ -76,7 +77,7 @@ const Combat = {
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
-    this.mistHint = this.mimicHint = this.windHint = this.windy = false;
+    this.mistHint = this.bellyHint = this.mimicHint = this.windHint = this.windy = false;
     this.safe = 1; this.cooldown = 0; this.flashReady = 0; this.held = null;
     this.foes = spawns.map(([type, x, z]) => Enemies.create(type, x, z));
     this.foes.forEach(f => scene.add(f.model));
@@ -107,7 +108,8 @@ const Combat = {
     this.traps.forEach(t => this.scene.remove(t.mesh));
     this.balls.forEach(b => this.scene.remove(b.mesh, b.mark));
     this.foes.forEach(f => this.dropAims(f));
-    this.spores.forEach(s => this.scene.remove(s.mesh));
+    this.spores.concat(this.bubbles).forEach(s => this.scene.remove(s.mesh));
+    this.bubbles = [];
     this.spores = [];
     this.balls = [];
     this.traps = [];
@@ -215,12 +217,14 @@ const Combat = {
     const p = Player.model.position;
     Effects.flash(p.x, p.z, this.flashRadius);
     this.spores.filter(s => p.distanceTo(s.at) < this.flashRadius).forEach(s => this.popSpore(s));
+    this.bubbles.filter(s => p.distanceTo(s.at) < this.flashRadius).forEach(s => this.burst(s));
     [...this.foes].forEach(f => {
       if (!this.active || f.shielded) return;
       const e = f.model.position;
       const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
       if (d < this.flashRadius) {
         if (f.disguised) this.unmask(f);
+        if (f.stats.burper) f.gape = Math.max(f.gape, 1.4);      // the light makes him gasp
         const push = f.stats.boss ? 0.4 : 1.5;        // bosses shake it off sooner
         f.stun = f.stats.boss ? 1 : 2; f.windup = 0;
         if (f.stats.misty) {                          // the cloud is gone for a while
@@ -236,7 +240,7 @@ const Combat = {
   // flashed: Flash cracks ice armour three times as fast
   damage(f, amount, flashed) {
     if (f.shielded) { Sound.play('blocked'); return; }
-    if (f.misty) return;
+    if (f.misty || this.closed(f)) return;
     if (f.ice > 0) {                                    // the armour has to go first
       f.ice = Math.max(0, f.ice - amount * (flashed ? 3 : 1));
       f.awake = true;
@@ -266,6 +270,9 @@ const Combat = {
       done();
     }
   },
+
+  // Bog Belly can only be hurt while his mouth is open
+  closed(f) { return f.stats.burper && f.gape <= 0; },
 
   // Snag and Puff hide behind a shield at 2/3 and 1/3 health until their helpers are beaten
   callHelpers(f) {
@@ -614,6 +621,75 @@ const Combat = {
     Sound.play('popSpore');
   },
 
+  // Bog Belly: fills his belly with air, then burps big mud bubbles along the orange arrows
+  burp(f, d, dx, dz, step, dt) {
+    const e = f.model.position, size = f.model.scale.x, part = f.hp / f.stats.hp;
+    f.lanes.forEach(l => { l.visible = false; });
+    if (f.windup > 0) {
+      f.windup -= dt;
+      if (f.windup > 0.55) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); }       // then the direction is fixed
+      const way = Math.atan2(f.wayX, f.wayZ), t = Math.min(1, (1 - f.windup / f.full) * 1.8);
+      f.model.rotation.y = way;
+      f.turns.forEach((turn, i) => {
+        const l = f.lanes[i];
+        l.visible = true;
+        l.rotation.y = turn;
+        l.scale.set(1.6 / size, 1, 9 / size * t);
+      });
+      if (f.windup > 0) return;
+      f.gape = 2.2;
+      f.rest = 3.4;
+      Sound.play('burp');
+      f.turns.forEach(turn => {
+        const mesh = Effects.bubble(), x = Math.sin(way + turn), z = Math.cos(way + turn);
+        const s = { mesh, at: new THREE.Vector3(e.x + x * 1.3, 0, e.z + z * 1.3), x, z, time: 0, bounces: 0 };
+        mesh.position.set(s.at.x, 0.8, s.at.z);
+        this.scene.add(mesh);
+        this.bubbles.push(s);
+      });
+    } else if (f.gape > 0) {                            // out of breath: now Sparks can hurt him
+      if (f.wayX !== undefined) f.model.rotation.y = Math.atan2(dx, dz);
+    } else if (f.rest <= 0 && d < 14) {
+      f.windup = f.full = 1.35;
+      f.side = -(f.side || 1);
+      f.turns = part > 0.67 ? [0] : part > 0.34 ? [0, 0.55 * f.side] : [0, 0.55, -0.55];
+      Sound.play('gulp');
+    } else if (d > 4) step(1);
+  },
+
+  // Mud bubbles roll straight on, bounce off the edge once and then burst into a puddle
+  moveBubbles(dt) {
+    const list = this.bubbles, p = Player.model.position, arena = this.area.arena;
+    for (let i = list.length - 1; i >= 0 && this.bubbles === list; i--) {        // stops if the level restarts
+      const s = list[i], roll = s.mesh.children[0], step = 4.8 * dt;
+      s.time += dt;
+      s.at.x += s.x * step;
+      s.at.z += s.z * step;
+      const size = Math.min(1, 0.35 + s.time * 2.2);
+      s.mesh.scale.setScalar(size);
+      s.mesh.position.set(s.at.x, 0.78 * size + Math.abs(Math.sin(s.time * 5)) * 0.16, s.at.z);
+      roll.rotateOnWorldAxis(this.rollAxis.set(s.z, 0, -s.x), step / 0.78);
+      const x = s.at.x - this.area.center(arena.z), z = s.at.z - arena.z, far = Math.hypot(x, z), out = (s.x * x + s.z * z) / (far || 1);
+      let done = s.time > 6 || this.stopped(s.at.x, s.at.z);
+      if (far > arena.radius - 1.2 && out > 0) {
+        if (s.bounces++) done = true;
+        else { s.x -= 2 * out * x / far; s.z -= 2 * out * z / far; Sound.play('blub'); }
+      }
+      const hit = Math.hypot(p.x - s.at.x, p.z - s.at.z) < 0.72 * size + 0.35;
+      if (!hit && !done) continue;
+      this.burst(s);
+      if (hit && this.safe <= 0) this.hurt();
+    }
+  },
+  rollAxis: new THREE.Vector3(),
+  burst(s) {
+    this.scene.remove(s.mesh);
+    this.bubbles.splice(this.bubbles.indexOf(s), 1);
+    Effects.splash(s.at.x, s.at.z, 1.2);
+    Sound.play('splash');
+    this.area.addSplat(s.at.x, s.at.z, 1.15);
+  },
+
   // Mimic Moss: the disguise is over. Flash finds him safely, because it also stuns him
   unmask(f) {
     f.disguised = false;
@@ -692,6 +768,7 @@ const Combat = {
     f.model.rotation.y = Math.atan2(dx, dz);
     f.model.scale.setScalar(f.stats.size);
     f.rest -= dt;
+    f.gape -= dt;
     f.trapWait = (f.trapWait === undefined ? 2 : f.trapWait) - dt;
     if (f.stats.trapper && f.stun <= 0 && d < 8 && f.trapWait <= 0) {
       f.trapWait = 5;
@@ -708,7 +785,7 @@ const Combat = {
       if (f.lanes) { f.lanes.forEach(l => { l.visible = false; }); f.blow = 0; this.windy = false; }
       if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
-    } else if (f.stats.slammer || f.stats.caster || f.stats.lobber || f.stats.blower || f.stats.sporer) {
+    } else if (f.stats.slammer || f.stats.caster || f.stats.lobber || f.stats.blower || f.stats.burper || f.stats.sporer) {
       f.model.rotation.z = 0;
       const step = way => {
         e.x += dx / (d || 1) * f.stats.speed * way * dt;
@@ -718,6 +795,7 @@ const Combat = {
       else if (f.stats.lobber) this.lob(f, d, dx, dz, step, dt);
       else if (f.stats.sporer) this.sporify(f, d, dx, dz, step, dt);
       else if (f.stats.blower) this.bluster(f, d, dx, dz, step, dt);
+      else if (f.stats.burper) this.burp(f, d, dx, dz, step, dt);
       else this.cast(f, d, step, dt);
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
@@ -886,6 +964,7 @@ const Combat = {
     this.moveTraps(dt);
     this.moveBalls(dt);
     this.moveSpores(dt);
+    this.moveBubbles(dt);
     if (this.area.ring) {
       const look = this.area.ring.material, fast = Math.min(1, dt * 5);
       look.color.lerp(this.windy ? this.hotSpikes : this.coldSpikes, fast);
@@ -895,6 +974,7 @@ const Combat = {
     const aimed = this.aim();
     this.aimRing.visible = !!aimed;
     if (aimed) this.aimRing.position.set(aimed.x, 0.12, aimed.z);
+    this.aimRing.material.opacity = this.foes.some(f => this.closed(f) && f.model.position === aimed) ? 0.22 : 0.8;      // weak ring: Sparks will bounce off
 
     for (let i = this.bolts.length - 1; i >= 0 && this.active; i--) {
       const b = this.bolts[i], at = b.mesh.position;
@@ -902,7 +982,20 @@ const Combat = {
       Effects.fly(b.mesh, dt);
       b.life -= dt;
       const near = (v, size = 1) => Math.hypot(at.x - v.x, at.z - v.z) < 0.7 * Math.max(1, size);
-      const foe = this.foes.find(f => !f.misty && !f.disguised && !(f.air > 0) && near(f.model.position, f.stats.size));
+      const foe = !b.spent && this.foes.find(f => !f.misty && !f.disguised && !(f.air > 0) && near(f.model.position, f.stats.size));
+      if (foe && this.closed(foe) && !foe.shielded) {   // boing!
+        const side = Math.random() < 0.5 ? 0.7 : -0.7, x = b.dir.x;
+        b.spent = true;
+        b.dir.x = -x + b.dir.z * side;
+        b.dir.z = -b.dir.z - x * side;
+        b.life = 0.35;
+        foe.awake = true;
+        foe.wobble = 1;
+        Effects.pop('white', at, 1.6, 0.2);
+        Sound.play('boing');
+        if (!this.bellyHint) { this.bellyHint = true; this.say('Sparks bounce off! Wait until he opens his mouth.'); }
+        continue;
+      }
       const mist = !foe && !b.misted && this.foes.find(f => f.misty && near(f.model.position, f.stats.size));
       if (mist) {                                       // flies straight through the cloud
         b.misted = true;
@@ -910,9 +1003,9 @@ const Combat = {
         Sound.play('mistPass');
         this.hintMist();
       }
-      const spore = !foe && this.spores.find(s => near(s.at));
+      const spore = !foe && !b.spent && this.spores.find(s => near(s.at));
       if (spore) this.popSpore(spore);
-      const target = !foe && !spore && this.targets().find(t => near(t.position));
+      const target = !foe && !spore && !b.spent && this.targets().find(t => near(t.position));
       const ice = !foe && !target && this.area.inIce && this.area.inIce(at.x, at.z);
       if (foe || spore || target || ice || b.life <= 0) {
         this.scene.remove(b.mesh);

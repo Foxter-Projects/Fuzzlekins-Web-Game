@@ -151,6 +151,26 @@
       "text": "A fake mirror stops the light. Flash will show me who is hiding!"
     }
   ],
+  "level12": [
+    {
+      "who": "Pip",
+      "text": "This is the deepest part of the marsh. Mottle must be close."
+    },
+    {
+      "who": "Pip",
+      "text": "What is that rumbling? It sounds like... a very big tummy."
+    }
+  ],
+  "belly": [
+    {
+      "who": "Pip",
+      "text": "What a belly! My Sparks will bounce right off it."
+    },
+    {
+      "who": "Pip",
+      "text": "But when he burps, his mouth is wide open. That is my chance!"
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

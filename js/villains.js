@@ -73,6 +73,15 @@ const Villains = {
     return p;
   },
 
+  // A ring of pointed moss leaves. down: they hang like fur
+  moss: [0x6f9440, 0x86ac4e, 0x5a7d38],
+  leaves(part, count, [x, y, z], [rx, ry, rz], long, down) {
+    for (let i = 0; i < count; i++) {
+      const a = i / count * Math.PI * 2, tilt = down ? 2.5 : 0.9;
+      part.add(Models.spike(0.13, long * (0.85 + (i % 3) * 0.14)), this.moss[i % 3], { at: [x + Math.sin(a) * rx, y + Math.cos(i * 2.4) * ry, z + Math.cos(a) * rz], turn: [Math.cos(a) * tilt, 0, -Math.sin(a) * tilt], vary: 0.14 });
+    }
+  },
+
   // ---------- the cast ----------
 
   // Shadowfelon: big pointed ears, ragged purple collar, curling tail
@@ -693,17 +702,11 @@ const Villains = {
 
   // Mimic Moss: a mossy creature with a mirror on his back. 'disguise' is the mirror he pretends to be
   mimic() {
-    const skin = 0x665c80, moss = [0x6f9440, 0x86ac4e, 0x5a7d38], { ball, spike } = Models;
+    const skin = 0x665c80, moss = this.moss, { ball, spike } = Models;
     const j = this.skeleton({ hip: 0.5, neck: 0.98, shoulder: [0.42, 0.86, 0.06], leg: [0.24, 0.38, 0] });
-    const leaves = (part, count, [x, y, z], [rx, ry, rz], long, down = 0) => {            // rows of pointed moss
-      for (let i = 0; i < count; i++) {
-        const a = i / count * Math.PI * 2;
-        part.add(spike(0.13, long * (0.85 + (i % 3) * 0.14)), moss[i % 3], { at: [x + Math.sin(a) * rx, y + Math.cos(i * 2.4) * ry, z + Math.cos(a) * rz], turn: [Math.cos(a) * (down ? 2.5 : 0.9), 0, -Math.sin(a) * (down ? 2.5 : 0.9)], vary: 0.14 });
-      }
-    };
     const body = Models.part(195).add(ball(0.44), skin, { at: [0, 0.1, 0], size: [1.02, 1, 0.86], rough: 0.05, vary: 0.12 });
-    leaves(body, 11, [0, 0.36, 0], [0.42, 0.03, 0.38], 0.42, 1);
-    leaves(body, 10, [0, 0.02, 0], [0.43, 0.03, 0.38], 0.4, 1);
+    this.leaves(body, 11, [0, 0.36, 0], [0.42, 0.03, 0.38], 0.42, 1);
+    this.leaves(body, 10, [0, 0.02, 0], [0.43, 0.03, 0.38], 0.4, 1);
     [-1, 1].forEach(s => body.add(Scenery.box(0.09, 0.44, 0.06), 0x7c5433, { at: [0.25 * s, 0.24, 0.37], turn: [-0.15, 0, 0.12 * s] }));      // straps
     j.torso.add(body.mesh());
     const back = new THREE.Group();
@@ -718,7 +721,7 @@ const Villains = {
       .add(ball(0.42), skin, { at: [0, 0.22, 0.06], size: [1.1, 0.88, 0.95], rough: 0.05, vary: 0.12 })
       .add(ball(0.4, 1), moss[0], { at: [0, 0.38, -0.1], size: [1.16, 0.84, 1], rough: 0.2, vary: 0.14 })
       .add(new THREE.BoxGeometry(0.2, 0.028, 0.02), 0x1b1528, { at: [0, 0.07, 0.465] });
-    leaves(head, 11, [0, 0.5, -0.1], [0.34, 0.04, 0.3], 0.34);
+    this.leaves(head, 11, [0, 0.5, -0.1], [0.34, 0.04, 0.3], 0.34);
     [-1, 1].forEach(s => {
       head.add(new THREE.BoxGeometry(0.13, 0.028, 0.02), 0x1b1528, { at: [0.155 * s, 0.1, 0.44], turn: [0, 0.35 * s, 0.5 * s] });      // grin
       head.add(spike(0.13, 0.36), moss[1], { at: [0.42 * s, 0.14, 0.06], turn: [2.9, 0, 0.3 * s], vary: 0.14 });
@@ -731,7 +734,7 @@ const Villains = {
       const arm = this.arm(skin, s, 0.46, 0.11), leg = this.leg(skin, s, 0.38, 0.14);
       arm.add(ball(0.2, 1), moss[1], { at: [0.03 * s, 0, 0], size: [1, 0.9, 1], rough: 0.25, vary: 0.14 });
       [0, 1, 2].forEach(i => arm.add(spike(0.08, 0.26), moss[i], { at: [0.19 * s, -0.24 - i * 0.07, 0.04 + i * 0.03], turn: [0, 0, -0.8 * s], vary: 0.14 }));
-      leaves(leg, 5, [0, -0.06, 0], [0.13, 0, 0.13], 0.2, 1);
+      this.leaves(leg, 5, [0, -0.06, 0], [0.13, 0, 0.13], 0.2, 1);
       j['arm' + n].add(arm.mesh());
       j['leg' + n].add(leg.mesh());
     });
@@ -742,6 +745,81 @@ const Villains = {
     disguise.add(Marsh.mirrorPost().clone(), panel);
     j.root.add(disguise);
     return j.root;
+  },
+
+  // Bog Belly: a huge round belly, mossy shoulders with glowing mushrooms and muddy feet
+  belly() {
+    const skin = 0x6c5c7c, light = 0x85718f, mud = 0x8a6038, moss = this.moss, { ball, spike, tube } = Models;
+    const j = this.skeleton({ hip: 0.5, neck: 1.36, shoulder: [0.66, 1.2, -0.02], leg: [0.34, 0.5, -0.02] });
+    j.head.position.z = 0.2;
+    const body = Models.part(201)
+      .add(ball(0.58), skin, { at: [0, 0.56, -0.08], size: [1.16, 0.86, 0.9], rough: 0.05, vary: 0.12 })
+      .add(ball(0.42, 1), moss[0], { at: [0, 0.86, -0.28], size: [1.5, 0.6, 0.9], rough: 0.2, vary: 0.14 });
+    this.leaves(body, 9, [0, 0.8, -0.26], [0.6, 0.04, 0.34], 0.34, true);
+    j.torso.add(body.mesh());
+    const belly = new THREE.Group();                      // swells before he burps
+    belly.name = 'belly';
+    belly.position.set(0, 0.2, 0.08);
+    belly.add(Models.part(203)
+      .add(ball(0.66), light, { at: [0, 0, 0.06], size: [1.1, 0.98, 1], rough: 0.03, vary: 0.1 })
+      .add(ball(0.6, 1), mud, { at: [0, -0.22, 0.05], size: [1.12, 0.8, 1.02], rough: 0.08, vary: 0.13 })
+      .add(ball(0.05, 0), 0x40365a, { at: [0, -0.06, 0.73], size: [1.5, 0.8, 0.7] })
+      .add(ball(0.1, 1), 0xb7a5c0, { at: [0.28, 0.34, 0.53], size: [1.3, 0.9, 0.5], turn: [-0.5, 0.4, 0] }).mesh());
+    j.torso.add(belly);
+
+    const head = Models.part(205)
+      .add(ball(0.44), skin, { at: [0, 0.16, 0], size: [1.14, 0.92, 0.95], rough: 0.05, vary: 0.12 })
+      .add(ball(0.33, 1), skin, { at: [0, -0.05, 0.12], size: [1.25, 0.74, 0.98], rough: 0.04, vary: 0.12 })
+      .add(ball(0.38, 1), moss[1], { at: [0, 0.42, -0.14], size: [1.1, 0.5, 0.95], rough: 0.2, vary: 0.14 });
+    this.leaves(head, 9, [0, 0.46, -0.14], [0.34, 0.03, 0.28], 0.26);
+    [-1, 1].forEach(s => head.add(ball(0.028, 0), 0x2a2139, { at: [0.06 * s, 0.14, 0.43] }));
+    j.head.add(head.mesh());
+    this.eyes(j.head, { x: 0.2, y: 0.25, z: 0.37, size: 0.115, brow: 0x4b4060 });
+    const smile = new THREE.Group(), mouth = new THREE.Group(), grin = Models.part(206), open = Models.part(207);
+    smile.name = 'smile';
+    mouth.name = 'mouth';
+    [[0, 0], [0.13, 0.25], [-0.13, -0.25], [0.25, 0.6], [-0.25, -0.6]].forEach(([x, turn]) =>
+      grin.add(new THREE.BoxGeometry(0.15, 0.03, 0.03), 0x1b1528, { at: [x, Math.abs(x) * 0.28, 0.455 - Math.abs(x) * 0.25], turn: [0, x * 1.6, turn] }));
+    smile.add(grin.mesh());
+    open.add(ball(0.27, 1), 0x2b1230, { size: [1.15, 1, 0.5], vary: 0.05 })
+      .add(ball(0.17, 1), 0xd670c8, { at: [0, -0.1, 0.07], size: [1.1, 0.6, 0.5], vary: 0.06 });
+    [-1, 1].forEach(s => open.add(spike(0.045, 0.12), 0xf2ead8, { at: [0.14 * s, -0.2, 0.12] }).add(spike(0.045, 0.12), 0xf2ead8, { at: [0.12 * s, 0.2, 0.12], turn: [Math.PI, 0, 0] }));
+    mouth.position.set(0, 0.02, 0.4);
+    mouth.add(open.mesh(Models.bright));
+    j.head.add(smile, mouth);
+
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      const arm = Models.part(209 + s), leg = Models.part(212 + s), glow = Models.part(215 + s);
+      this.chain(arm, skin, [[0, 0, 0], [0.24 * s, -0.42, 0.04], [0.26 * s, -0.84, 0.18]], 0.21, 0.19, { rough: 0.06, vary: 0.12 });
+      arm.add(ball(0.24, 1), skin, { at: [0.26 * s, -0.92, 0.22], rough: 0.1, vary: 0.12 })
+        .add(ball(0.33, 1), moss[1], { at: [0.06 * s, 0.1, 0], size: [1.15, 0.8, 1.1], rough: 0.22, vary: 0.14 });
+      this.leaves(arm, 9, [0.06 * s, 0.02, 0], [0.34, 0.03, 0.32], 0.34, true);
+      [0, 1, 2, 3].forEach(i => arm.add(spike(0.1, 0.32), moss[i % 3], { at: [0.44 * s, -0.5 - i * 0.09, 0.06 + i * 0.03], turn: [0, 0, -0.7 * s], vary: 0.14 }));
+      [-1, 0, 1].forEach(i => arm.add(ball(0.085, 0), skin, { at: [0.26 * s + i * 0.12, -1.08, 0.34], size: [0.9, 0.8, 1.3] }));
+      [[0.06, 0.42, 0.02, 0.17], [0.27, 0.3, 0.1, 0.12], [-0.12, 0.34, 0.16, 0.1]].forEach(([x, y, z, r]) => {         // glowing mushrooms
+        glow.add(tube(r * 0.3, r * 0.4, r * 1.5, 5), 0x8dffb8, { at: [x * s, y, z] })
+          .add(new THREE.ConeGeometry(r, r * 0.95, 7), 0xb98cf0, { at: [x * s, y + r * 1.1, z], vary: 0.12 });
+      });
+      leg.add(tube(0.24, 0.27, 0.42), skin, { at: [0, -0.18, 0], rough: 0.06, vary: 0.12 })
+        .add(ball(0.3, 1), mud, { at: [0, -0.4, 0.1], size: [1.08, 0.5, 1.35], rough: 0.08, vary: 0.13 });
+      [-1, 0, 1].forEach(i => leg.add(ball(0.095, 1), mud, { at: [i * 0.16, -0.44, 0.46] }));
+      j['arm' + n].add(arm.mesh(), glow.mesh(Models.bright));
+      j['leg' + n].add(leg.mesh());
+    });
+    return j.root;
+  },
+
+  // The belly fills with air, the mouth opens wide, and everything wobbles when a Spark bounces off
+  gulp(f, dt) {
+    const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0, open = f.gape > 0;
+    f.wobble = Math.max(0, (f.wobble || 0) - dt * 1.7);
+    const shake = Math.sin(f.time * 34) * 0.09 * f.wobble, big = 1 + t * 0.3 - (open ? 0.1 : 0);
+    l.belly.scale.set(big + shake, big - shake, big + shake);
+    l.mouth.visible = open;
+    l.smile.visible = !open;
+    l.mouth.scale.setScalar(0.85 + Math.min(1, Math.max(0, f.gape) * 3) * 0.35 + Math.sin(f.time * 9) * 0.05);
+    if (open) l.head.rotation.x = -0.12;
+    else if (t) l.head.rotation.x = -0.3 * t;
   },
 
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
@@ -773,6 +851,7 @@ const Villains = {
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     lump:        { rest: [0.06, -0.2, -0.2], ready: [-0.22, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     puff:        { rest: [0.02, -0.5, -0.3], ready: [-0.3, -1.1, -1.1], strike: [0.3, -0.5, -0.5] },
+    belly:       { rest: [0.04, -0.15, -0.15], ready: [-0.16, 0.35, 0.35], strike: [0.28, -0.6, -0.6] },
     snag:        { rest: [0.2, -1.1, -0.3], ready: [-0.15, -2.5, -2.3], strike: [0.45, -1.5, -1.4] }
   },
 
@@ -818,5 +897,6 @@ const Villains = {
     f.model.scale.y = f.model.scale.x * (f.hitTime > 0 ? 0.82 : 1);  // squashes when hit
     if (f.stats.hopper) this.leap(f);
     if (f.stats.sporer) this.shine(f);
+    if (f.stats.burper) this.gulp(f, dt);
   }
 };

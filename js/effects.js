@@ -377,6 +377,19 @@ const Effects = {
     this.wave(x, z, radius * 1.1, 0xb98d5e, 0.35);
   },
 
+  // A big mud bubble with an orange glow. It rolls over the ground
+  bubble() {
+    if (!this.bubbleShape) {
+      const p = Models.part(17).add(Models.ball(0.78, 1), 0xa0713f, { rough: 0.1, vary: 0.16 });
+      for (let i = 0; i < 7; i++) p.add(Models.ball(0.2, 0), i % 2 ? 0x7d5533 : 0xc08f58, { at: [Math.sin(i * 2.4) * 0.66, Math.cos(i * 1.7) * 0.6, Math.cos(i * 2.4) * 0.6], vary: 0.1 });
+      this.bubbleShape = p.mesh(Models.solid);
+    }
+    const group = new THREE.Group();
+    group.add(this.bubbleShape.clone());
+    this.glow('orange', 3.4, group);
+    return group;
+  },
+
   // A green spore in an orange light that says: danger
   spore() {
     if (!this.sporeShape) this.sporeShape = Models.part(16).add(Models.ball(0.2, 1), 0x7dff9a, { rough: 0.16, vary: 0.14 }).add(Models.ball(0.09, 0), 0xe4ffe0, { at: [-0.07, 0.12, 0.07] }).mesh(Models.bright);
