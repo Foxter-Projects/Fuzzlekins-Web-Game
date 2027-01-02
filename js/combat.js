@@ -292,7 +292,7 @@ const Combat = {
       f.lane.visible = true;
       f.lane.scale.set(1 / size, 1, long / size * Math.min(1, (0.9 - f.windup) / 0.35));
       if (f.windup <= 0) { f.dash = 0.75; Sound.play('skate'); f.lane.visible = false; }
-    } else if (d < 7 && f.rest <= 0 && (!this.area.clear || this.area.clear(e, Player.model.position))) {
+    } else if (d < 7 && f.rest <= 0 && !this.foes.some(o => o !== f && o.stats.dasher && (o.windup > 0 || o.dash > 0)) && (!this.area.clear || this.area.clear(e, Player.model.position))) {
       f.windup = 0.9;
       f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1);
       Sound.play('warn');
@@ -322,6 +322,8 @@ const Combat = {
       const way = d > 7.5 ? 1 : d < 4 ? -1 : 0;
       e.x += dx / (d || 1) * f.stats.speed * way * dt;
       e.z += dz / (d || 1) * f.stats.speed * way * dt;
+      const hx = e.x - f.home.x, hz = e.z - f.home.z, far = Math.hypot(hx, hz), most = 2.5;      // never leaves its own spot
+      if (far > most) { const back = Math.min(far - most, f.stats.speed * 2 * dt); e.x -= hx / far * back; e.z -= hz / far * back; }
     }
   },
 

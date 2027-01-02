@@ -128,6 +128,7 @@ const Sound = {
     skate: s => { s.puff(0.45, 3200, { volume: 0.35, type: 'bandpass' }); s.note(900, 1900, 0.3, { type: 'triangle', volume: 0.1 }); },
     push: s => s.puff(0.3, 900, { volume: 0.4, type: 'bandpass' }),
     thud: s => { s.note(190, 70, 0.18, { volume: 0.5 }); s.puff(0.12, 900, { volume: 0.4 }); s.note(1900, 1300, 0.12, { type: 'triangle', volume: 0.08 }); },
+    lock: s => { s.note(150, 90, 0.16, { volume: 0.5 }); s.chime([784, 1175, 1568], 0.07, { volume: 0.2 }); },
     shield: s => { s.note(200, 640, 0.5, { type: 'triangle', volume: 0.25 }); s.note(302, 966, 0.5, { type: 'triangle', volume: 0.15 }); },
     shatter: s => s.chime([1568, 1175, 1976, 1318], 0.05, { volume: 0.17 }),
     lantern: s => s.chime([659, 880, 1109], 0.08),

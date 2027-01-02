@@ -80,6 +80,13 @@ const Forest = {
       return block;
     });
 
+    this.spots = onRoad(level.spots).map(([x, z]) => {        // marks where blocks belong
+      const mark = Scenery.mark();
+      mark.position.set(x, 0, z);
+      scene.add(mark);
+      return { x, z, mark, done: false };
+    });
+
     onRoad(level.lanterns).forEach(([x, z]) => {
       scene.add(Models.part(12)
         .add(Models.tube(0.09, 0.14, 1.5, 6), Scenery.wood, { at: [x, 0.75, z], vary: 0.12 })
@@ -205,6 +212,7 @@ const Forest = {
   // Pip walks into a block: it creeps over snow, and shoots away on ice
   push(p, move, dt) {
     this.blocks.forEach(b => {
+      if (b.done) return;
       const dx = b.x - p.x, dz = b.z - p.z, side = Math.abs(dx) > Math.abs(dz);
       const way = side ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
       const near = Math.max(Math.abs(dx), Math.abs(dz)) < b.half + 0.55 && Math.min(Math.abs(dx), Math.abs(dz)) < 0.7;
@@ -237,7 +245,28 @@ const Forest = {
     if (!this.fits(b, b.x + dx, b.z + dz)) return false;
     b.x += dx; b.z += dz;
     b.mesh.position.set(b.x, 0, b.z);
+    this.settle(b, dx, dz);
     return true;
+  },
+
+  // A block that reaches a mark locks into place
+  settle(b, dx, dz) {
+    const spot = this.spots.find(s => !s.done && Math.hypot(b.x - s.x, b.z - s.z) < 0.9 &&
+      (dx ? Math.abs(b.x - s.x) : Math.abs(b.z - s.z)) < 0.06);
+    if (!spot) return;
+    spot.done = b.done = true;
+    b.x = spot.x; b.z = spot.z;
+    b.vx = b.vz = b.pushed = 0;
+    b.mesh.position.set(b.x, 0, b.z);
+    spot.mark.userData.gem.visible = false;
+    spot.mark.userData.lit.visible = true;
+    Effects.wave(b.x, b.z, 2.4, 0x35b8ff, 0.6);
+    Effects.pop('blue', { x: b.x, y: 1.2, z: b.z }, 3.4, 0.45);
+    Effects.chips(b.x, b.z);
+    Sound.play('lock');
+    const done = this.spots.filter(s => s.done).length;
+    if (done === this.spots.length) this.unlock();
+    this.onProgress(done, this.spots.length);
   },
 
   slideBlocks(dt) {
@@ -248,14 +277,21 @@ const Forest = {
         const e = f.model.position;
         if (f.hitTime <= 0 && Math.abs(e.x - b.x) < 1.25 && Math.abs(e.z - b.z) < 1.25) { f.stun = 1; Combat.damage(f, 1); }
       });
-      const went = this.moveBlock(b, b.vx * dt, b.vz * dt);
+      const steps = Math.ceil(Math.hypot(b.vx, b.vz) * dt / 0.05), vx = b.vx * dt / steps, vz = b.vz * dt / steps;
+      let went = true;
+      for (let i = 0; i < steps && went && !b.done; i++) went = this.moveBlock(b, vx, vz);       // small steps, so it stops right against things
+      if (b.done) return;
       if (!went) { Effects.chips(b.x + Math.sign(b.vx) * 0.75, b.z + Math.sign(b.vz) * 0.75); Sound.play('thud'); }
       if (!went || !this.onIce(b.x, b.z)) b.vx = b.vz = b.pushed = 0;       // snow stops it
     });
   },
 
+  // Blocks that are already on a mark stay there
   resetBlocks() {
+    const pip = Player.model.position;
     this.blocks.forEach(b => {
+      if (b.done) return;
+      if (Math.abs(pip.x - b.home[0]) < 1.3 && Math.abs(pip.z - b.home[1]) < 1.3) pip.z = b.home[1] + 1.5;      // never on top of Pip
       Effects.chips(b.x, b.z);
       [b.x, b.z] = b.home;
       b.vx = b.vz = b.pushed = 0;
@@ -268,6 +304,11 @@ const Forest = {
   animate(dt, time) {
     if (!Dialogue.open) this.slideBlocks(dt);
     this.lanterns.forEach(l => { if (l.flame) Effects.burn(l.flame, dt); });
+    this.spots.forEach((s, i) => {
+      const gem = s.mark.userData.gem;
+      gem.position.y = 1.5 + Math.sin(time * 2.5 + i) * 0.18;
+      gem.rotation.y = time * 1.6;
+    });
     if (!this.light) return;
     this.beamGlow.opacity = 0.36 + Math.sin(time * 3) * 0.07;
     this.sparkle = (this.sparkle || 0) - dt;

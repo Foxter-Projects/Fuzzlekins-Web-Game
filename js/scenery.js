@@ -16,6 +16,37 @@ const Scenery = {
     return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
   },
 
+  // Glowing square on the ground where an ice block belongs, with a crystal floating above it
+  mark() {
+    const group = new THREE.Group(), blue = new THREE.MeshBasicMaterial({ color: 0x8fe9ff });
+    const bar = (long, x, z, turn, wide = 0.14) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(long, 0.04, wide), blue);
+      mesh.position.set(x, 0.1, z);
+      mesh.rotation.y = turn;
+      group.add(mesh);
+    };
+    [-1, 1].forEach(s => {
+      bar(2, 0, 0.93 * s, 0);
+      bar(2, 0.93 * s, 0, Math.PI / 2);
+      bar(1, 0, 0, Math.PI / 4 * s, 0.1);
+    });
+    const glow = (size, strength) => {
+      const look = new THREE.MeshBasicMaterial({ map: this.picture(64, [90, 205, 255], (x, y) => strength * (1 - Math.hypot(x, y))), transparent: true, depthWrite: false });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), look);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.09;
+      group.add(mesh);
+      return mesh;
+    };
+    glow(3.4, 0.55);
+    const lit = glow(5.5, 1);
+    lit.visible = false;
+    const gem = Models.part(6).add(new THREE.OctahedronGeometry(0.26), 0x8fe4ff, { size: [0.9, 1.5, 0.9], vary: 0.2 }).mesh(Models.bright);
+    group.add(gem);
+    group.userData = { gem, lit };
+    return group;
+  },
+
   // A soft see-through picture, made dot by dot. (A canvas gave coloured dots on iPhone.)
   // strength(x, y) tells how solid each dot is, 0 to 1. x and y go from -1 to 1
   picture(size, [r, g, b], strength) {

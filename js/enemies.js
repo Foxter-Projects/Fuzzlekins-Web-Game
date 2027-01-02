@@ -23,7 +23,7 @@ const Enemies = {
     model.position.set(x, 0, z);
     model.scale.setScalar(stats.size);
     return { type, stats, model, limbs, lane, dash: 0, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false,
-      time: Math.random() * 3, walk: 0, stride: 0, strike: 0, hitTime: 0, pose: [...Villains.poses[type].rest] };
+      home: { x, z }, time: Math.random() * 3, walk: 0, stride: 0, strike: 0, hitTime: 0, pose: [...Villains.poses[type].rest] };
   },
 
   glowShape: new THREE.CircleGeometry(0.9, 20),
