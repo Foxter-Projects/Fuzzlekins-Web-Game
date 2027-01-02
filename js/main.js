@@ -54,7 +54,10 @@
   let leaving = 0;                    // seconds until the next level loads, while Pip walks on
   let checkpoint = 0;                 // boss levels: 1 = first boss, 2 = second boss
   let blockHint = false;              // told the player how to push
-  let carrying = false;               // Pip has a piece to bring to the Elder
+  let carrying = 0;                   // which crystal piece Pip is bringing to the Elder, 0 = none
+  let gateHint = false;               // told the player that the next chapter is not ready yet
+  const places = ['Pine Forest', 'Frozen Lake', 'Misty Marsh', 'Twilight Cliffs', "Hex's Fortress"];
+  const tale = (name, piece) => story[name + (piece > 1 ? piece : '')];      // return, return2, return3...
   const target = Player.model.position.clone();
 
   function giveWand() {
@@ -86,18 +89,20 @@
     talk.hidden = true;
     again.hidden = true;
     if (!carrying && World.pieces[0].visible) {
-      Dialogue.start(story.restored, nextChapter);
+      Dialogue.start(tale('restored', Save.data.pieces), nextChapter);
       return;
     }
     if (carrying) {
-      Dialogue.start(story.return, () => {
-        carrying = false;
+      const piece = carrying;
+      Dialogue.start(tale('return', piece), () => {
+        carrying = 0;
         World.marker.visible = false;
-        World.setPieces(1);
+        World.setPieces(piece);
+        World.celebrate();
         Sound.play('win');
-        Save.set({ pieces: 1, carrying: false, reached: Math.max(5, Save.data.reached) });
-        setQuest('Chapter 1 complete! 1 of 5 pieces found');
-        Dialogue.start(story.restored, nextChapter);
+        Save.set({ pieces: piece, carrying: 0, reached: Math.max(piece * 4 + 1, Save.data.reached) });
+        setQuest(`Chapter ${piece} complete! ${piece} of 5 pieces found`);
+        Dialogue.start(tale('restored', piece), nextChapter);
       });
       return;
     }
@@ -129,6 +134,7 @@
     if (level.bosses[checkpoint]) { startBoss(checkpoint + 1, true); return; }
     const at = foe.model.position;
     Combat.stop();
+    Forest.calmArena();
     Sound.play('win');
     Sound.music(level.ice ? 'lake' : 'forest');
     if (level.soon) {                 // the rest of this level is not built yet
@@ -146,8 +152,13 @@
   // After a piece is home, the north gate leads to the next area
   const nextLevel = () => levels[Save.data.pieces * 4 + 1] ? Save.data.pieces * 4 + 1 : 1;
   function nextChapter() {
+    const done = Save.data.pieces;
+    if (!levels[done * 4 + 1]) {      // not built yet: the gate stays shut
+      setQuest(`Chapter ${done} complete! ${places[done]}: coming soon`);
+      return;
+    }
     if (!World.northOpen) { World.openNorthGate(); Sound.play('open'); }
-    setQuest('Take the north gate to the Frozen Lake');
+    setQuest('Take the north gate to the ' + places[done]);
   }
 
   function startLevel(number) {
@@ -232,8 +243,10 @@
       Sound.music('calm');
       World.putOutFires();
       World.setPieces(Save.data.pieces);
-      carrying = !Save.data.pieces;
-      World.marker.visible = carrying;
+      const held = Save.data.carrying;      // older saved games say true instead of a number
+      carrying = held > 1 ? held : held || !Save.data.pieces ? Save.data.pieces + 1 : 0;
+      World.marker.visible = !!carrying;
+      gateHint = false;
       complete = false;
       el('title').textContent = 'The Village';
       el('hint').hidden = true;
@@ -279,7 +292,7 @@
       else startStory();
     },
     newGame: () => {
-      Save.set({ at: 'start', reached: 0, pieces: 0, carrying: false });
+      Save.set({ at: 'start', reached: 0, pieces: 0, carrying: 0 });
       reload(true);
     },
     level: n => { if (!busy) goTo(n); },
@@ -337,6 +350,10 @@
       fade(World.southTop, me.z > 8);
       fade(World.northTop, me.z < -12);
       if (!busy && World.northOpen && me.z < -16.5) goTo(nextLevel());
+      if (!frozen && !World.northOpen && !carrying && Save.data.pieces && me.z < -12) {
+        if (!gateHint) Combat.say(`The road to the ${places[Save.data.pieces]} will open soon!`);
+        gateHint = true;
+      } else if (me.z > -9) gateHint = false;
     } else if (Forest.arena) {
       if (!busy && !complete && !checkpoint && me.z < Forest.arena.z + Forest.arena.radius - 2) startBoss(1, true);
       const piece = Forest.piece;
@@ -348,8 +365,9 @@
           Forest.scene.remove(piece);
           Effects.pickUp(piece.position);
           Sound.play('crystal');
-          Save.set({ at: 'village' });
-          Dialogue.start(story.piece, goHome);
+          const number = current / 4;
+          Save.set({ at: 'village', carrying: number > Save.data.pieces ? number : 0 });
+          Dialogue.start(tale('piece', number), goHome);
         }
       }
     } else if (!complete && !busy && me.z < Forest.goal - 2) {

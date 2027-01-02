@@ -2,7 +2,8 @@
 const Save = {
   key: 'fuzzlekins-save',
   // at: 'start', 'village' or a level number. reached: highest level unlocked. pieces: crystal pieces returned
-  data: { at: 'start', reached: 0, pieces: 0, carrying: false },
+  // carrying: number of the piece Pip still has to give to the Elder
+  data: { at: 'start', reached: 0, pieces: 0, carrying: 0 },
 
   load() {
     try {

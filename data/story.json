@@ -65,6 +65,50 @@
       "text": "Come and get it... if you can stand still!"
     }
   ],
+  "puffDown": [
+    {
+      "who": "Puff",
+      "text": "Nooo! My beautiful crown is melting!"
+    },
+    {
+      "who": "Puff",
+      "text": "Take your crystal, then. You will never find your way through Mottle's marsh!"
+    },
+    {
+      "who": "Pip",
+      "text": "He slid away... and he dropped the second piece!"
+    }
+  ],
+  "piece2": [
+    {
+      "who": "Pip",
+      "text": "It hums like my wand. Two pieces found, three to go."
+    }
+  ],
+  "return2": [
+    {
+      "who": "Elder",
+      "text": "Pip! You are covered in snow!"
+    },
+    {
+      "who": "Pip",
+      "text": "Puff blew and blew. But here is the second piece!"
+    }
+  ],
+  "restored2": [
+    {
+      "who": "Elder",
+      "text": "Look, the tower is shining brighter!"
+    },
+    {
+      "who": "Elder",
+      "text": "Mottle took the next piece to the Misty Marsh, where the path plays tricks on your eyes."
+    },
+    {
+      "who": "Elder",
+      "text": "Rest now, Pip. The road to the marsh will open soon."
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

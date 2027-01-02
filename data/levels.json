@@ -387,7 +387,6 @@
       "radius": 10
     },
     "bosses": ["lump", "puff"],
-    "soon": "Puff is beaten! The crystal piece comes next.",
     "throne": [0, -49.6],
     "cover": [
       [0, -36],

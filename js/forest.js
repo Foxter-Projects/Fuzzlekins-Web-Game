@@ -333,6 +333,13 @@ const Forest = {
     });
   },
 
+  // The boss is beaten: the spikes go away
+  calmArena() {
+    if (!this.ring) return;
+    this.scene.remove(this.ring);
+    this.ring = null;
+  },
+
   // These blocks break when they hit something, and a new one rises in the same place a little later
   breakBlock(b) {
     Effects.shatter(b.x, b.z, 1);

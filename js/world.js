@@ -190,11 +190,35 @@ const World = {
   // The tower glows brighter with every piece
   setPieces(count) {
     this.pieces.forEach((p, i) => { p.visible = i < count; });
-    this.glow.intensity = count * 0.25;
+    this.glow.intensity = count * 0.35;
+    if (!this.halo && Effects.glows) {      // light around the crystal, bigger with every piece
+      this.halo = Effects.glow(Effects.glows.blue.clone(), 1, this.pieces[0].parent, 4.7);
+      const fade = Scenery.picture(64, [190, 240, 255], (x, y) => 0.85 * Math.pow((1 - y) / 2, 1.3));      // strong at the bottom, gone at the top
+      const look = new THREE.MeshBasicMaterial({ map: fade, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      this.beam = new THREE.Group();        // light that rises from the tower, taller with every piece
+      [1, 0.5].forEach(wide => {
+        const light = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * wide, 0.3 * wide, 1, 10, 1, true).translate(0, 0.5, 0), look);
+        this.beam.add(light);
+      });
+      this.beam.position.y = 4.3;
+      this.pieces[0].parent.add(this.beam);
+    }
+    if (this.halo) {
+      this.halo.visible = this.beam.visible = count > 0;
+      this.beam.scale.set(0.7 + count * 0.3, count * 1.7, 0.7 + count * 0.3);
+      this.halo.scale.setScalar(2.2 + count * 1.3);
+      this.halo.material.opacity = Math.min(1, 0.4 + count * 0.13);
+    }
     const lit = count > 0;                // windows, lamps and tower stones wake up too
     this.glass.color.set(lit ? 0xffcf6b : 0x2b3650);
     this.runes.color.set(lit ? 0x7fdcff : 0x3a4560);
     this.pools.visible = lit;
+  },
+  // A new piece flies up to the tower
+  celebrate() {
+    Effects.pickUp(new THREE.Vector3(0, 4.7, 0));
+    Effects.wave(0, 0, 9, 0x6fdcff, 1.1);
+    Effects.wave(0, 0, 6, 0xffffff, 0.8);
   },
   putOutFires() {
     this.fires.forEach(f => { f.visible = false; });
