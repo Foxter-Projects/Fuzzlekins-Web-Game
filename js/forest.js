@@ -30,7 +30,7 @@ const Forest = {
     this.piece = null;
     this.ice = level.ice || null;           // frozen parts: [[south, north], ...]
     this.islands = (level.snow || []).map(([x, z, r]) => [x + this.center(z), z, r]);
-    Player.slide.x = Player.slide.z = 0;
+    Player.slide.x = Player.slide.z = Player.shove = 0;
 
     // the road, snow and trees go on past where Pip can walk, so the player never sees them end
     const from = 18, to = -length - 34;

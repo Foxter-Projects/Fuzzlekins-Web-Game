@@ -6,6 +6,7 @@ const Enemies = {
     slinger:     { name: 'Cone Slinger', hp: 3, speed: 1.8, size: 0.85, shooter: true },
     creeper:     { name: 'Root Creeper', hp: 3, speed: 1.6, size: 0.9, trapper: true },
     skitter:     { name: 'Frost Skitter', hp: 3, speed: 3.4, size: 0.8, dasher: true },
+    spitter:     { name: 'Snowspitter', hp: 3, speed: 1.6, size: 0.9, spitter: true },
     hulk:        { name: 'Stump Hulk', hp: 18, speed: 2.0, size: 1.5, boss: true, slammer: true },
     snag:        { name: 'Snag', hp: 30, speed: 2.2, size: 1.3, boss: true, caster: true }
   },
@@ -18,7 +19,7 @@ const Enemies = {
     glow.position.y = 0.08;
     glow.rotation.x = -Math.PI / 2;
     model.add(glow);
-    const lane = stats.dasher ? Effects.lane(model) : null;
+    const lane = stats.dasher ? Effects.lane(model) : stats.spitter ? Effects.aimLine(model) : null;
     model.position.set(x, 0, z);
     model.scale.setScalar(stats.size);
     return { type, stats, model, limbs, lane, dash: 0, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false,

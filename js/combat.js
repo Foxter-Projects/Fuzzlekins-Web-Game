@@ -303,6 +303,38 @@ const Combat = {
     }
   },
 
+  // Snowspitter: puffs up while an orange line follows Pip, holds the aim, then spits a snowball
+  spit(f, d, dx, dz, dt) {
+    const e = f.model.position, size = f.stats.size;
+    f.lane.visible = false;
+    if (f.windup > 0) {
+      f.windup -= dt;
+      if (f.windup > 0.45) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); }       // then the direction is fixed
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      if (f.windup <= 0) { f.rest = 2.4; this.shoot(f, f.wayX, f.wayZ); return; }
+      Effects.drawLine(f.lane, size, this.reach(e, f.wayX, f.wayZ), 1 - f.windup / f.full);
+    } else if (d < 9 && f.rest <= 0 && !this.foes.some(o => o !== f && o.stats.spitter && o.windup > 0)) {      // one at a time
+      f.windup = f.full = 1.2;
+      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1);
+      Sound.play('puff');
+    } else {                               // keeps its distance
+      const way = d > 7.5 ? 1 : d < 4 ? -1 : 0;
+      e.x += dx / (d || 1) * f.stats.speed * way * dt;
+      e.z += dz / (d || 1) * f.stats.speed * way * dt;
+    }
+  },
+
+  // Trees, rocks and ice stop everything enemies throw
+  stopped(x, z) {
+    return !!((this.area.inTrees && this.area.inTrees(x, z)) || (this.area.inIce && this.area.inIce(x, z)) ||
+      this.area.obstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r));
+  },
+  reach(from, x, z) {
+    let far = 0.6;
+    while (far < 11 && !this.stopped(from.x + x * far, from.z + z * far)) far += 0.2;
+    return far;
+  },
+
   move(f, dt) {
     const e = f.model.position, p = Player.model.position;
     const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
@@ -332,6 +364,9 @@ const Combat = {
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
       this.skate(f, d, dx, dz, dt);
+    } else if (f.stats.spitter) {
+      f.model.rotation.z = 0;
+      this.spit(f, d, dx, dz, dt);
     } else if (f.stats.shooter) {
       f.model.rotation.z = 0;
       if (f.windup > 0) {                  // grows before it shoots
@@ -379,8 +414,8 @@ const Combat = {
   },
 
   shoot(f, x, z) {
-    Sound.play('throw');
-    const mesh = Effects.projectile(f.stats.caster ? 'thorn' : 'cone', x, z);
+    Sound.play(f.stats.spitter ? 'spit' : 'throw');
+    const mesh = Effects.projectile(f.stats.caster ? 'thorn' : f.stats.spitter ? 'snow' : 'cone', x, z);
     mesh.position.set(f.model.position.x, 1, f.model.position.z);
     this.scene.add(mesh);
     this.shots.push({ mesh, x, z, life: 1.8 });
@@ -395,14 +430,17 @@ const Combat = {
       at.z += s.z * 7 * dt;
       s.life -= dt;
       Effects.fly(s.mesh, dt);
-      const blocked = (this.area.inTrees && this.area.inTrees(at.x, at.z)) ||
-        this.area.obstacles.some(o => Math.hypot(at.x - o.x, at.z - o.z) < o.r);
+      const blocked = this.stopped(at.x, at.z), snow = s.mesh.userData.kind === 'snow';
       const hit = Math.hypot(at.x - p.x, at.z - p.z) < 0.6;
       if (blocked || hit || s.life <= 0) {
         this.scene.remove(s.mesh);
         if (blocked || hit) Effects.land(s.mesh, true);
         shots.splice(i, 1);
-        if (hit && !blocked && this.safe <= 0) this.hurt();
+        if (snow && (blocked || hit)) Sound.play('splat');
+        if (hit && !blocked && this.safe <= 0) {
+          if (snow) Player.knock(s.x, s.z);
+          this.hurt();
+        }
       }
     }
   },

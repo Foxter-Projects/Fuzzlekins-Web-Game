@@ -360,6 +360,62 @@ const Villains = {
     return j.root;
   },
 
+  // Snowspitter: wide head with puffy cheeks, a mouth full of snow and an icy fur collar
+  spitter() {
+    const skin = 0x5a5272, blush = 0x75587a, { ball, spike } = Models, blue = [0xa9def5, 0xd3f1fc, 0x86cdec];
+    const j = this.skeleton({ hip: 0.5, neck: 0.98, shoulder: [0.4, 0.84, 0.04], leg: [0.24, 0.38, 0] });
+    const body = Models.part(81)
+      .add(ball(0.44), skin, { at: [0, 0.06, 0], size: [1.04, 0.98, 0.92], rough: 0.05, vary: 0.12 });
+    this.chain(body, skin, [[0, -0.12, -0.3], [0, -0.14, -0.58], [0.03, 0.02, -0.78]], 0.13, 0.08);
+    const ice = Models.part(82);
+    ice.add(spike(0.13, 0.42), blue[0], { at: [0.03, 0.22, -0.88], turn: [-0.35, 0, 0], vary: 0.1 });
+    [-1, 1].forEach(s => ice.add(spike(0.09, 0.28), blue[1], { at: [0.03 + 0.09 * s, 0.12, -0.82], turn: [-0.4, 0, -0.5 * s], vary: 0.1 }));
+    [[0.56, 0.44, 14, 0.46, 1.75], [0.5, 0.3, 11, 0.4, 2.2]].forEach(([r, y, n, tall, lean], row) => {       // two rows of icy fur
+      for (let i = 0; i < n; i++) {
+        const a = (i + row * 0.5) / n * Math.PI * 2;
+        ice.add(new THREE.ConeGeometry(0.16, tall + (i % 3) * 0.05, 4), blue[(i + row) % 3],
+          { at: [Math.sin(a) * r, y, Math.cos(a) * r], turn: [Math.cos(a) * lean, 0, -Math.sin(a) * lean], vary: 0.1 });
+      }
+    });
+    j.torso.add(body.mesh(), ice.mesh(Models.bright));
+
+    const head = Models.part(83)
+      .add(ball(0.48), skin, { at: [0, 0.28, 0], size: [1.14, 0.92, 0.95], rough: 0.05, vary: 0.12 })
+      .add(ball(0.24, 1), 0x1b1528, { at: [0, 0.05, 0.35], size: [1.05, 0.9, 0.6], vary: 0.02 })          // open mouth
+      .add(ball(0.05, 1), 0x241c33, { at: [0, 0.3, 0.47], size: [1.4, 0.8, 0.8] });
+    [-1, 1].forEach(s => head
+      .add(spike(0.19, 0.5), skin, { at: [0.38 * s, 0.74, -0.02], turn: [0, 0.6, -0.35 * s], vary: 0.14 })
+      .add(spike(0.1, 0.32), 0x77558a, { at: [0.38 * s, 0.7, 0.08], turn: [0, 0.6, -0.35 * s] }));
+    j.head.add(head.mesh());
+    this.eyes(j.head, { x: 0.22, y: 0.39, z: 0.39, size: 0.12, brow: 0x40385a });
+    const extra = (name, at, mesh) => {                   // parts that grow while it gets ready to spit
+      const g = new THREE.Group();
+      g.name = name;
+      g.position.set(...at);
+      g.add(mesh);
+      j.head.add(g);
+    };
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      extra('cheek' + n, [0.36 * s, 0.07, 0.18], Models.part(85 + s).add(ball(0.26, 1), blush, { rough: 0.06, vary: 0.12 }).mesh());
+      j['arm' + n].rotation.z = 0.55 * s;
+      j['arm' + n].add(this.arm(skin, s, 0.4, 0.1).mesh());
+      j['leg' + n].add(this.leg(skin, s, 0.38, 0.14).mesh());
+    });
+    extra('snowball', [0, 0.0, 0.5], Models.part(88).add(ball(0.25, 1), 0xe3f1fb, { rough: 0.08, vary: 0.07 }).mesh(Models.bright));
+    return j.root;
+  },
+
+  // Cheeks swell and the snowball grows, then the mouth is empty for a while
+  puffUp(f, dt) {
+    const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
+    const cheeks = f.windup > 0 ? 1 + t * 0.35 : f.strike > 0 ? 0.7 : 0.9;
+    const snow = f.stun > 0 ? 0.01 : f.windup > 0 ? 0.5 + t * 0.55 : f.rest > 0.6 ? 0.01 : 0.5;
+    const grow = (part, size, fast) => part.scale.setScalar(part.scale.x + (size - part.scale.x) * Math.min(1, dt * fast));
+    grow(l.cheekLeft, cheeks, 14);
+    grow(l.cheekRight, cheeks, 14);
+    if (f.strike > 0 || f.stun > 0) l.snowball.scale.setScalar(0.01); else grow(l.snowball, snow, 10);
+  },
+
   // ---------- movement ----------
 
   // Resting pose, pose while getting ready to attack, and pose as the attack lands.
@@ -370,6 +426,7 @@ const Villains = {
     slinger:     { rest: [0, -1.1, -0.5], ready: [-0.12, -1.45, -1.35], strike: [0.2, -1.5, -0.5] },
     creeper:     { rest: [0, 0, 0], ready: [-0.45, -0.9, -0.9], strike: [0.2, -0.2, -0.2] },
     skitter:     { rest: [0.25, 0.5, 0.5], ready: [-0.3, 0.9, 0.9], strike: [0.75, 1.1, 1.1] },
+    spitter:     { rest: [0.04, -0.7, -0.7], ready: [-0.28, -1.5, -1.5], strike: [0.5, 0.2, 0.2] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     snag:        { rest: [0.2, -1.1, -0.3], ready: [-0.15, -2.5, -2.3], strike: [0.45, -1.5, -1.4] }
   },
@@ -392,6 +449,7 @@ const Villains = {
     const fast = Math.min(1, dt * (f.strike > 0 ? 28 : 9));
     for (let i = 0; i < 3; i++) f.pose[i] += (goal[i] - f.pose[i]) * fast;
 
+    if (l.snowball) this.puffUp(f, dt);
     const step = Math.sin(f.walk) * f.stride, breathe = Math.sin(f.time * 2.4);
     const swing = f.windup > 0 || f.strike > 0 ? 0 : step * (f.type === 'slinger' ? 0.15 : 0.5);
     l.torso.rotation.x = f.pose[0];

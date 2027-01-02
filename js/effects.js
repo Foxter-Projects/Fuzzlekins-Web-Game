@@ -64,7 +64,8 @@ const Effects = {
       .add(spike(0.13, 0.85), 0x3a2150, { at: [0, 0, 0.12], turn: [Math.PI / 2, 0, 0], vary: 0.3 })
       .add(spike(0.06, 0.3), 0x5d3480, { at: [0.1, 0, -0.1], turn: [Math.PI / 2, 0.7, 0] })
       .add(spike(0.06, 0.3), 0x5d3480, { at: [-0.1, 0, -0.1], turn: [Math.PI / 2, -0.7, 0] });
-    this.shapes = { crystal, cone: cone.mesh(Models.bright), thorn: thorn.mesh(Models.bright) };
+    const snow = Models.part(8).add(Models.ball(0.3, 1), 0xe3f1fb, { rough: 0.1, vary: 0.08 });
+    this.shapes = { crystal, cone: cone.mesh(Models.bright), thorn: thorn.mesh(Models.bright), snow: snow.mesh(Models.bright) };
 
     // curling roots that burst out of the ground
     const roots = Models.part(9);
@@ -100,13 +101,13 @@ const Effects = {
     return g;
   },
 
-  // A flying spark, pinecone or thorn, pointing along x, z
+  // A flying spark, pinecone, thorn or snowball, pointing along x, z
   projectile(kind, x, z) {
     const group = new THREE.Group(), body = this.shapes[kind].clone();
     group.rotation.y = Math.atan2(x, z);
     if (kind === 'cone') body.scale.setScalar(1.35);
     group.add(body);
-    this.glow({ crystal: 'blue', cone: 'orange', thorn: 'purple' }[kind], { crystal: 1.25, cone: 1.5, thorn: 1.3 }[kind], group);
+    this.glow({ crystal: 'blue', cone: 'orange', thorn: 'purple', snow: 'orange' }[kind], { crystal: 1.25, cone: 1.5, thorn: 1.3, snow: 1.7 }[kind], group);
     group.userData = { kind, body, wait: 0 };
     return group;
   },
@@ -114,12 +115,13 @@ const Effects = {
   // Spin it and leave a trail
   fly(mesh, dt) {
     const d = mesh.userData, p = mesh.position;
-    if (d.kind === 'cone') d.body.rotation.x += dt * 11;
+    if (d.kind === 'cone' || d.kind === 'snow') d.body.rotation.x += dt * 11;
     else d.body.rotation.z += dt * 14;
     if ((d.wait -= dt) > 0) return;
     d.wait = 0.03;
     if (d.kind === 'crystal') this.bit(this.shards, p, { color: Math.random() < 0.3 ? 0xffffff : 0x4cc8ff, size: 0.085, life: 0.28, spread: 0.1, push: 0.3 });
     else if (d.kind === 'thorn') this.bit(this.smoke, p, { color: 0x6b3f94, size: 0.1, life: 0.4, spread: 0.06, push: 0.2, rise: 0.4, grow: 0.5 });
+    else if (d.kind === 'snow') this.bit(this.shards, p, { color: Math.random() < 0.5 ? 0xffffff : 0xbfeaff, size: 0.07, life: 0.4, spread: 0.18, push: 0.4, fall: 3 });
   },
 
   // A projectile ends: burst if it hit something, or fizzle out
@@ -128,6 +130,9 @@ const Effects = {
     if (kind === 'crystal') {
       this.burst(p, hit ? 10 : 3, { color: [0x4cc8ff, 0x9beaff, 0xffffff], size: 0.11, push: hit ? 4 : 1.5, life: 0.35, fall: 6 });
       if (hit) this.pop('blue', p, 1.8, 0.18);
+    } else if (kind === 'snow') {
+      this.burst(p, 12, { color: [0xffffff, 0xd3f1fc, 0xa9def5], size: 0.13, push: 3.2, lift: 2, life: 0.5, fall: 9 });
+      this.burst(p, 4, { from: this.smoke, color: [0xf2f6ff], size: 0.24, push: 1, life: 0.35, grow: 0.6 });
     } else if (kind === 'cone') this.burst(p, 9, { color: [0xc4713f, 0xe0935a, 0x7a452a], size: 0.12, push: 3, lift: 2, life: 0.5, fall: 10 });
     else {
       this.burst(p, 4, { color: [0x3a2150, 0x7d4aa8], size: 0.1, push: 2.5, life: 0.35, fall: 6 });
@@ -243,6 +248,30 @@ const Effects = {
     lane.visible = false;
     model.add(lane);
     return lane;
+  },
+
+  // Orange line that shows where a snowball will go. The bright part runs along it and reaches the end as it is spat
+  aimLine(model) {
+    if (!this.lineShape) {
+      this.lineShape = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);       // 1 long, starts at 0
+      const look = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
+      this.lineLooks = [look(0xff9a4d, 0.45), look(0xff6a10, 0.95)];
+    }
+    const line = new THREE.Group();
+    this.lineLooks.forEach((look, i) => {
+      const strip = new THREE.Mesh(this.lineShape, look);
+      strip.position.y = i * 0.01;
+      line.add(strip);
+    });
+    line.position.y = 0.16;
+    line.visible = false;
+    model.add(line);
+    return line;
+  },
+  drawLine(line, size, long, t) {
+    line.visible = true;
+    line.children[0].scale.set(0.42 / size, 1, long / size);
+    line.children[1].scale.set(0.2 / size, 1, Math.max(0.01, long * t) / size);
   },
 
   // Ice dust behind skates, sliding feet and sliding blocks

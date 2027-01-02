@@ -2,6 +2,7 @@
 const Player = {
   speed: 5.5,
   radius: 0.5,
+  shove: 0,           // seconds left of being pushed back by a snowball
   slide: { x: 0, z: 0 },      // how fast he is moving right now
   castTime: 0,        // seconds left of raising the wand
   create(scene) {
@@ -22,11 +23,18 @@ const Player = {
     this.limbs.armRight.add(wand);
     this.hasWand = true;
   },
+  // Knocked back: a short hop on snow, a long slide on ice
+  knock(x, z) {
+    this.slide.x = x * 7;
+    this.slide.z = z * 7;
+    this.shove = 0.35;
+  },
   update(dt, move) {
     const p = this.model.position;
     const amount = Math.hypot(move.x, move.z), v = this.slide;
     const onIce = this.area.onIce && this.area.onIce(p.x, p.z);
-    const grip = onIce ? 1 - Math.exp(-dt * (amount > 0.05 ? 2.6 : 1.5)) : 1;      // on ice he speeds up and stops slowly
+    const grip = onIce ? 1 - Math.exp(-dt * (amount > 0.05 ? 2.6 : 1.5)) : this.shove > 0 ? 1 - Math.exp(-dt * 7) : 1;      // on ice he speeds up and stops slowly
+    this.shove -= dt;
     v.x += (move.x * this.speed - v.x) * grip;
     v.z += (move.z * this.speed - v.z) * grip;
     if (Math.hypot(v.x, v.z) < 0.15 && amount <= 0.05) v.x = v.z = 0;
