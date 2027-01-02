@@ -298,6 +298,13 @@ const Effects = {
     this.burst({ x: at.x, y: 0.9, z: at.z }, 5, { from: this.smoke, color: [0xf4fafd, 0xd6ecf7], size: 0.16, push: 1.2, rise: 0.4, life: 0.4, grow: 0.6 });
   },
 
+  // Pieces of ice armour fly off. all: the last piece breaks
+  breakIce(f, all) {
+    const p = f.model.position, size = f.stats.size;
+    this.burst({ x: p.x, y: 0.9 * size, z: p.z }, all ? 30 : 9, { color: [0xffffff, 0xb9e4f4, 0x84c8e4, 0x62aecf], size: all ? 0.2 : 0.15, push: all ? 5 : 3.4, lift: all ? 4 : 2.6, life: all ? 0.9 : 0.6, fall: 10, spread: 0.4 });
+    if (all) { this.wave(p.x, p.z, 3.2, 0xb9e4f4, 0.5); this.pop('white', { x: p.x, y: 1.2, z: p.z }, 4, 0.3); this.shake = 0.3; }
+  },
+
   // Ice dust behind skates, sliding feet and sliding blocks
   dust(x, z, size = 0.07) {
     this.bit(this.shards, { x, y: 0.12, z }, { color: Math.random() < 0.5 ? 0xffffff : 0xbfeaff, size, life: 0.35, spread: 0.15, push: 0.8, rise: 0.9, fall: 4 });
@@ -336,7 +343,7 @@ const Effects = {
 
   // A beaten enemy turns into purple smoke. The eyes fade last.
   vanish(f) {
-    const p = f.model.position, size = f.stats.size, way = f.model.rotation.y, low = f.type === 'hulk';
+    const p = f.model.position, size = f.stats.size, way = f.model.rotation.y, low = f.type === 'hulk' || f.type === 'lump';
     const eyes = new THREE.Vector3();
     f.limbs[low ? 'torso' : 'head'].getWorldPosition(eyes);
     const big = f.stats.boss ? 2 : 1;

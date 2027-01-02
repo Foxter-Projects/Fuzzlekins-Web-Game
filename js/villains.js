@@ -458,6 +458,56 @@ const Villains = {
     f.lane.position.y = 0.16 - f.model.position.y;
   },
 
+  // Ice Lump: a dark rock creature inside thick ice. The pieces ice0 to ice8 break off one by one
+  lump() {
+    const skin = 0x5a5272, ice = 0x84c8e4, pale = 0xb9e4f4, deep = 0x62aecf, snow = 0xf2f7fc, { ball, spike, tube } = Models;
+    const j = this.skeleton({ hip: 0.5, neck: 0.5, shoulder: [0.62, 1.22, 0], leg: [0.3, 0.5, 0] });
+    const body = Models.part(101)
+      .add(ball(0.5), skin, { at: [0, 0.5, -0.02], size: [1.05, 1.2, 0.9], rough: 0.08, vary: 0.13 })
+      .add(ball(0.38), skin, { at: [0, 0.8, 0.28], size: [1.12, 0.95, 0.85], rough: 0.06, vary: 0.13 })            // face
+      .add(ball(0.05, 1), 0x3f3654, { at: [0, 0.79, 0.6], size: [1.4, 0.8, 0.8] });
+    [-1, 1].forEach(s => body.add(new THREE.BoxGeometry(0.2, 0.024, 0.02), 0x1b1528, { at: [0.09 * s, 0.64, 0.58], turn: [0, 0.25 * s, 0.3 * s] }));
+    j.torso.add(body.mesh());
+    this.eyes(j.torso, { x: 0.17, y: 0.86, z: 0.57, size: 0.105, brow: 0x40385a });
+
+    // the last numbers break off first
+    const shell = (number, parent, at, build) => {
+      const g = new THREE.Group(), part = Models.part(110 + number);
+      g.name = 'ice' + number;
+      g.position.set(...at);
+      build(part, (r, color, options) => part.add(ball(r, 1), color, { rough: 0.16, vary: 0.13, ...options }));
+      g.add(part.mesh(Models.bright));
+      parent.add(g);
+    };
+    shell(0, j.torso, [0, 1.16, -0.1], (p, lump) => {
+      lump(0.5, ice, { size: [1.2, 0.62, 1.05] });
+      lump(0.4, snow, { at: [-0.1, 0.2, -0.02], size: [1.15, 0.45, 1.05] });
+      p.add(spike(0.1, 0.34), pale, { at: [0.32, 0.34, -0.02], turn: [0, 0, -0.3] }).add(spike(0.07, 0.22), pale, { at: [-0.3, 0.05, 0.42], turn: [0.7, 0, 0.2] }).add(spike(0.07, 0.2), pale, { at: [0.28, 0.04, 0.42], turn: [0.7, 0, -0.2] });
+    });
+    shell(3, j.torso, [0, 0.58, -0.36], (p, lump) => { lump(0.52, deep, { size: [1.2, 1.25, 0.72] }); lump(0.26, ice, { at: [0.2, 0.3, -0.24] }); lump(0.24, pale, { at: [-0.22, 0, -0.26] }); });
+    shell(4, j.torso, [0, 0.24, 0.24], (p, lump) => { lump(0.46, ice, { size: [1.2, 0.78, 0.82] }); lump(0.2, pale, { at: [0.2, 0.06, 0.24] }); lump(0.2, deep, { at: [-0.2, -0.02, 0.25] }); });
+    [[5, -1], [6, 1]].forEach(([n, s]) => shell(n, j.torso, [0.46 * s, 0.62, 0.06], (p, lump) => { lump(0.36, s > 0 ? ice : deep, { size: [0.7, 1.4, 1.05] }); lump(0.18, pale, { at: [0.1 * s, 0.1, 0.24] }); }));
+
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      const arm = Models.part(121 + s), leg = Models.part(124 + s);
+      this.chain(arm, skin, [[0, 0, 0], [0.24 * s, -0.4, 0.04], [0.28 * s, -0.78, 0.16]], 0.2, 0.17, { rough: 0.08, vary: 0.13 });
+      arm.add(ball(0.22, 1), skin, { at: [0.28 * s, -0.9, 0.2], rough: 0.12, vary: 0.13 });
+      j['arm' + n].add(arm.mesh());
+      shell(s > 0 ? 8 : 7, j['arm' + n], [0.06 * s, 0.04, 0], (p, lump) => { lump(0.33, ice); lump(0.28, snow, { at: [0.02 * s, 0.18, 0], size: [1.1, 0.55, 1.1] }); p.add(spike(0.07, 0.22), pale, { at: [0.12 * s, 0.38, 0] }); });
+      shell(s > 0 ? 2 : 1, j['arm' + n], [0.28 * s, -0.78, 0.17], (p, lump) => {
+        lump(0.34, ice, { at: [0, 0.12, 0], size: [0.95, 1.15, 0.95] });
+        lump(0.28, pale, { at: [0, -0.16, 0.06] });
+        [-1, 0, 1].forEach(i => lump(0.11, deep, { at: [i * 0.15, -0.26, 0.26] }));
+      });
+      leg.add(tube(0.19, 0.24, 0.42), skin, { at: [0, -0.2, 0], rough: 0.08, vary: 0.13 })
+        .add(ball(0.25, 1), skin, { at: [0, -0.4, 0.08], size: [1.05, 0.5, 1.35], vary: 0.13 })
+        .add(ball(0.11, 1), ice, { at: [0, -0.16, 0.21], rough: 0.15 });
+      [-1, 0, 1].forEach(i => leg.add(ball(0.08, 1), 0x6a6284, { at: [i * 0.13, -0.43, 0.38] }));
+      j['leg' + n].add(leg.mesh());
+    });
+    return j.root;
+  },
+
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
   puffUp(f, dt) {
     const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
@@ -482,6 +532,7 @@ const Villains = {
     spitter:     { rest: [0.04, -0.7, -0.7], ready: [-0.28, -1.5, -1.5], strike: [0.5, 0.2, 0.2] },
     wisp:        { rest: [0.12, -0.9, -0.9], ready: [-0.35, -2.3, -2.3], strike: [0.7, -1.5, -1.5] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
+    lump:        { rest: [0.06, -0.2, -0.2], ready: [-0.22, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     snag:        { rest: [0.2, -1.1, -0.3], ready: [-0.15, -2.5, -2.3], strike: [0.45, -1.5, -1.4] }
   },
 
@@ -515,6 +566,7 @@ const Villains = {
     l.legLeft.rotation.x = step * 0.65;
     l.legRight.rotation.x = -step * 0.65;
     f.model.position.y = Math.abs(step) * 0.07;
+    if (f.stats.ice) for (let i = 0; i < f.stats.ice; i++) l['ice' + i].visible = i < f.ice;
     if (f.limbs.cloud) this.drift(f, dt);
     f.model.scale.y = f.model.scale.x * (f.hitTime > 0 ? 0.82 : 1);  // squashes when hit
   }

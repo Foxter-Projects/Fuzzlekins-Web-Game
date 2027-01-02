@@ -2,7 +2,7 @@
 const Menu = {
   open: true,
   stack: [],          // screens on top of each other, so Back works
-  lastLevel: 7,       // highest level built so far
+  lastLevel: 8,       // highest level built so far
   // where each level sits on map.jpg, in % from the left and top
   spots: [
     [35, 96.8], [51, 91.9], [59.5, 86.6], [47, 81.8],          // Pine Forest

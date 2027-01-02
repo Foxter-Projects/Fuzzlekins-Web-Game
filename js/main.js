@@ -52,7 +52,7 @@
   let scene = village;
   let hasWand = false, busy = false, complete = false, current = 1;
   let leaving = 0;                    // seconds until the next level loads, while Pip walks on
-  let checkpoint = 0;                 // level 4: 1 = Stump Hulk, 2 = Snag
+  let checkpoint = 0;                 // boss levels: 1 = first boss, 2 = second boss
   let blockHint = false;              // told the player how to push
   let carrying = false;               // Pip has a piece to bring to the Elder
   const target = Player.model.position.clone();
@@ -109,30 +109,37 @@
     });
   }
 
-  // Level 4: Stump Hulk first, then Snag
+  // Boss levels: the bosses in levels.json come one after the other
   function startBoss(stage, intro) {
     checkpoint = stage;
     Sound.music('boss');
     Forest.lockArena();
-    const type = stage === 1 ? 'hulk' : 'snag';
-    setQuest(stage === 1 ? 'Defeat Stump Hulk' : 'Defeat Snag');
+    const type = levels[current].bosses[stage - 1];
+    setQuest('Defeat ' + Enemies.types[type].name);
     Combat.heal();
     const boss = Combat.spawn(type, Forest.center(Forest.arena.z), Forest.arena.z - 4);
     boss.rest = 1.5;
-    if (intro) Dialogue.start(story[type]);
+    if (intro && story[type]) Dialogue.start(story[type]);
   }
 
   function bossDown(foe) {
-    if (foe.stats.slammer) startBoss(2, true);
-    else if (foe.stats.caster) {
-      const at = foe.model.position;
-      Combat.stop();
-      Forest.dropPiece(at.x, at.z);
-      Sound.play('win');
-      Sound.music('forest');
-      setQuest('Pick up the crystal piece');
-      Dialogue.start(story.snagDown);
+    if (!foe.stats.boss) return;
+    const level = levels[current];
+    if (level.bosses[checkpoint]) { startBoss(checkpoint + 1, true); return; }
+    const at = foe.model.position;
+    Combat.stop();
+    Sound.play('win');
+    Sound.music(level.ice ? 'lake' : 'forest');
+    if (level.soon) {                 // the rest of this level is not built yet
+      complete = true;
+      setQuest(level.soon);
+      again.textContent = 'Play again';
+      again.hidden = false;
+      return;
     }
+    Forest.dropPiece(at.x, at.z);
+    setQuest('Pick up the crystal piece');
+    Dialogue.start(story[foe.type + 'Down']);
   }
 
   // After a piece is home, the north gate leads to the next area
@@ -171,7 +178,7 @@
     el('hint').hidden = true;
     el('reset').hidden = !Forest.blocks.length;
     blockHint = false;
-    if (level.arena) setQuest('Follow the path to the clearing');
+    if (level.arena) setQuest(level.ice ? 'Follow the path onto the ice' : 'Follow the path to the clearing');
     else count(0, level.beam ? 1 : (level.beams || level.spots || level.lanterns).length);
     Combat.start({
       scene, area: Forest,
@@ -330,7 +337,7 @@
       fade(World.northTop, me.z < -12);
       if (!busy && World.northOpen && me.z < -16.5) goTo(nextLevel());
     } else if (Forest.arena) {
-      if (!busy && !checkpoint && me.z < Forest.arena.z + Forest.arena.radius - 2) startBoss(1, true);
+      if (!busy && !complete && !checkpoint && me.z < Forest.arena.z + Forest.arena.radius - 2) startBoss(1, true);
       const piece = Forest.piece;
       if (piece) {
         piece.rotation.y += dt * 2;

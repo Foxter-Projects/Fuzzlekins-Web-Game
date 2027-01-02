@@ -41,6 +41,16 @@
       "text": "The ice blocks stop the light. I will push them aside and turn the mirrors."
     }
   ],
+  "lump": [
+    {
+      "who": "Pip",
+      "text": "That is not a snowman... he is covered in thick ice!"
+    },
+    {
+      "who": "Pip",
+      "text": "Sparks can chip the ice off. A Flash will crack it faster!"
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

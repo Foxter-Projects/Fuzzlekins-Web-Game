@@ -118,7 +118,8 @@ const Combat = {
     this.bossBar.hidden = !boss;
     if (boss) {
       this.bossName.textContent = boss.stats.name;
-      this.bossFill.style.width = Math.max(0, boss.hp) / boss.stats.hp * 100 + '%';
+      this.bossFill.style.width = (boss.ice ? boss.ice / boss.stats.ice : Math.max(0, boss.hp) / boss.stats.hp) * 100 + '%';
+      this.bossBar.classList.toggle('icy', boss.ice > 0);          // blue bar = ice armour
     }
     const first = this.foes[0];
     if (!first) this.foe.textContent = 'All clear';
@@ -212,14 +213,25 @@ const Combat = {
           f.misty = false; f.clear = this.clearTime;
         }
         e.x += dx / d * push; e.z += dz / d * push;
-        this.damage(f, 1);
+        this.damage(f, 1, true);
       }
     });
   },
 
-  damage(f, amount) {
+  // flashed: Flash cracks ice armour three times as fast
+  damage(f, amount, flashed) {
     if (f.shielded) { Sound.play('blocked'); return; }
     if (f.misty) return;
+    if (f.ice > 0) {                                    // the armour has to go first
+      f.ice = Math.max(0, f.ice - amount * (flashed ? 3 : 1));
+      f.awake = true;
+      f.hitTime = 0.1;
+      Effects.breakIce(f, !f.ice);
+      Sound.play(f.ice ? 'chip' : 'shatter');
+      if (!f.ice) { f.stun = 1.5; f.windup = 0; this.say('His ice is broken!'); }
+      this.drawHud();
+      return;
+    }
     f.hp -= amount;
     f.awake = true;
     f.hitTime = 0.1;
@@ -254,12 +266,12 @@ const Combat = {
     this.say('Beat the Thornlings to break his shield!');
   },
 
-  // Stump Hulk: walks up, then slams the ground
+  // Stump Hulk and Ice Lump: walk up, then slam the ground. Without his ice, the Lump is faster
   slam(f, d, step, dt) {
-    const reach = 3;
+    const reach = 3, quick = f.stats.ice && !f.ice, full = quick ? 1 : 1.2;
     if (f.windup > 0) {
       f.windup -= dt;
-      const at = f.model.position, t = 1 - Math.max(0, f.windup) / 1.2;
+      const at = f.model.position, t = 1 - Math.max(0, f.windup) / full;
       this.slamEdge.position.set(at.x, 0.11, at.z);
       this.slamRing.position.set(at.x, 0.1, at.z);
       this.slamEdge.scale.setScalar(reach);
@@ -267,13 +279,17 @@ const Combat = {
       this.slamRing.visible = this.slamEdge.visible = true;
       f.model.scale.setScalar(f.stats.size * (1 + t * 0.2));
       if (f.windup <= 0) {
-        f.rest = 1.5;
+        f.rest = quick ? 1.1 : 1.5;
         Sound.play('slam');
         Effects.slam(f.model.position.x, f.model.position.z, reach);
-        if (d < reach && this.safe <= 0) this.hurt();
+        if (d < reach && this.safe <= 0) {
+          const p = Player.model.position;
+          if (f.stats.ice) Player.knock((p.x - at.x) / (d || 1), (p.z - at.z) / (d || 1));      // sends Pip sliding
+          this.hurt();
+        }
       }
-    } else if (d < 2.6 && f.rest <= 0) { f.windup = 1.2; Sound.play('warn'); }
-    else if (d > 1.9) step(1);
+    } else if (d < 2.6 && f.rest <= 0) { f.windup = full; Sound.play('warn'); }
+    else if (d > 1.9) step(quick ? 1.5 : 1);
   },
 
   // Snag: keeps away, then takes turns throwing thorns and setting root traps

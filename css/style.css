@@ -88,4 +88,5 @@ button { font-family: inherit; font-weight: bold; border: 0; border-radius: 24px
 #boss { position: fixed; left: 50%; top: calc(138px + env(safe-area-inset-top)); transform: translateX(-50%);
   width: min(300px, 80vw); text-align: center; font-weight: bold; pointer-events: none; text-shadow: 0 2px 4px #000; }
 #boss-bar { height: 12px; margin-top: 4px; border-radius: 6px; overflow: hidden; background: rgba(20, 26, 50, .85); }
+#boss.icy #boss-fill { background: #8fe4ff; }
 #boss-fill { height: 100%; background: #c77dff; transition: width .2s; }

@@ -142,6 +142,7 @@
       "z": -34,
       "radius": 9
     },
+    "bosses": ["hulk", "snag"],
     "lanterns": [],
     "trees": [
       [3.2, -7],
@@ -366,6 +367,45 @@
       ["wisp", 2, -46.5],
       ["wisp", -1, -55],
       ["spitter", 2, -62.5]
+    ]
+  },
+  "8": {
+    "name": "Level 8: Puff's Throne",
+    "length": 52,
+    "road": [
+      [4, 0],
+      [-5, 0],
+      [-16, -5],
+      [-25, 0],
+      [-70, 0]
+    ],
+    "ice": [
+      [-27.5, -50]
+    ],
+    "arena": {
+      "z": -38,
+      "radius": 10
+    },
+    "bosses": ["lump"],
+    "soon": "Ice Lump is beaten! Puff comes next.",
+    "lanterns": [],
+    "trees": [
+      [3.6, -5],
+      [-3.8, -10],
+      [4, -17],
+      [-4, -22.5]
+    ],
+    "rocks": [
+      [3.4, -12]
+    ],
+    "reeds": [
+      [5, -26.2],
+      [-5, -26.6]
+    ],
+    "enemies": [
+      ["skitter", 2, -13],
+      ["spitter", -2, -20],
+      ["skitter", -2, -22]
     ]
   }
 }

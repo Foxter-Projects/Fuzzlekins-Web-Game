@@ -9,7 +9,8 @@ const Enemies = {
     spitter:     { name: 'Snowspitter', hp: 3, speed: 1.6, size: 0.9, spitter: true },
     wisp:        { name: 'Mist Wisp', hp: 3, speed: 2, size: 0.95, misty: true },
     hulk:        { name: 'Stump Hulk', hp: 18, speed: 2.0, size: 1.5, boss: true, slammer: true },
-    snag:        { name: 'Snag', hp: 30, speed: 2.2, size: 1.3, boss: true, caster: true }
+    snag:        { name: 'Snag', hp: 30, speed: 2.2, size: 1.3, boss: true, caster: true },
+    lump:        { name: 'Ice Lump', hp: 15, speed: 1.7, size: 1.5, boss: true, slammer: true, ice: 9 }
   },
 
   create(type, x, z) {
@@ -25,7 +26,7 @@ const Enemies = {
     model.scale.setScalar(stats.size);
     const warn = stats.misty ? Effects.glow('orange', 3.6, model, 1) : null;       // shines through its mist before it swoops
     if (warn) warn.visible = false;
-    return { type, stats, model, limbs, lane, warn, misty: !!stats.misty, dash: 0, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false,
+    return { type, stats, model, limbs, lane, warn, misty: !!stats.misty, ice: stats.ice || 0, dash: 0, hp: stats.hp, stun: 0, windup: 0, rest: 1, awake: false,
       home: { x, z }, time: Math.random() * 3, walk: 0, stride: 0, strike: 0, hitTime: 0, pose: [...Villains.poses[type].rest] };
   },
 

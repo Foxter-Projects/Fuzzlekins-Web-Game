@@ -135,6 +135,7 @@ const Sound = {
     thud: s => { s.note(190, 70, 0.18, { volume: 0.5 }); s.puff(0.12, 900, { volume: 0.4 }); s.note(1900, 1300, 0.12, { type: 'triangle', volume: 0.08 }); },
     lock: s => { s.note(150, 90, 0.16, { volume: 0.5 }); s.chime([784, 1175, 1568], 0.07, { volume: 0.2 }); },
     shield: s => { s.note(200, 640, 0.5, { type: 'triangle', volume: 0.25 }); s.note(302, 966, 0.5, { type: 'triangle', volume: 0.15 }); },
+    chip: s => { s.note(1500, 900, 0.09, { type: 'triangle', volume: 0.22 }); s.puff(0.08, 3000, { volume: 0.3, type: 'bandpass' }); s.note(2300, 1900, 0.06, { type: 'triangle', volume: 0.1, wait: 0.04 }); },
     shatter: s => s.chime([1568, 1175, 1976, 1318], 0.05, { volume: 0.17 }),
     lantern: s => s.chime([659, 880, 1109], 0.08),
     mirror: s => { s.note(900, 1350, 0.1, { type: 'triangle', volume: 0.22 }); s.note(1800, 1800, 0.3, { volume: 0.1, wait: 0.06 }); },
