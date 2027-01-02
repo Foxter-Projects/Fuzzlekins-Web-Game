@@ -27,6 +27,20 @@
       "text": "Ice blocks stop snowballs. I can hide behind them, then push them onto the glowing marks."
     }
   ],
+  "level7": [
+    {
+      "who": "Pip",
+      "text": "So much mist... and something is hiding in it."
+    },
+    {
+      "who": "Pip",
+      "text": "Sparks fly straight through the mist. A Flash could blow it away!"
+    },
+    {
+      "who": "Pip",
+      "text": "The ice blocks stop the light. I will push them aside and turn the mirrors."
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

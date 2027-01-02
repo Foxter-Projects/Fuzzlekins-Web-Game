@@ -32,6 +32,11 @@
 .help-list { margin: 0; padding: 0; list-style: none; text-align: left; line-height: 1.4; }
 .help-list li { padding: 9px 0; border-bottom: 1px solid rgba(255, 244, 220, .18); }
 .help-list b { color: #ffc766; }
+/* How to Play: only the text scrolls, so Back is always in view. The text fades out where there is more below */
+#help .panel { overflow: hidden; }
+#help .panel > * { flex-shrink: 0; }
+#help .help-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 26px;
+  -webkit-mask: linear-gradient(#000 calc(100% - 34px), transparent); mask: linear-gradient(#000 calc(100% - 34px), transparent); }
 #swap { white-space: pre-line; width: 100%; padding: 14px; font-size: 16px; line-height: 1.5; border-radius: 14px;
   background: #2b3a66; color: #fff4dc; }
 
