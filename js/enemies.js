@@ -10,7 +10,7 @@ const Enemies = {
     wisp:        { name: 'Mist Wisp', hp: 3, speed: 2, size: 0.95, misty: true },
     hulk:        { name: 'Stump Hulk', hp: 18, speed: 2.0, size: 1.5, boss: true, slammer: true },
     snag:        { name: 'Snag', hp: 30, speed: 2.2, size: 1.3, boss: true, caster: true },
-    lump:        { name: 'Ice Lump', hp: 15, speed: 1.7, size: 1.5, boss: true, slammer: true, ice: 9 }
+    lump:        { name: 'Ice Lump', hp: 15, speed: 1.7, size: 1.5, boss: true, lobber: true, ice: 9 }
   },
 
   create(type, x, z) {

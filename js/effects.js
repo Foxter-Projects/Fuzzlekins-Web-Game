@@ -65,7 +65,10 @@ const Effects = {
       .add(spike(0.06, 0.3), 0x5d3480, { at: [0.1, 0, -0.1], turn: [Math.PI / 2, 0.7, 0] })
       .add(spike(0.06, 0.3), 0x5d3480, { at: [-0.1, 0, -0.1], turn: [Math.PI / 2, -0.7, 0] });
     const snow = Models.part(8).add(Models.ball(0.3, 1), 0xe3f1fb, { rough: 0.1, vary: 0.08 });
-    this.shapes = { crystal, cone: cone.mesh(Models.bright), thorn: thorn.mesh(Models.bright), snow: snow.mesh(Models.bright) };
+    const boulder = Models.part(14).add(Models.ball(0.62, 1), 0x84c8e4, { rough: 0.18, vary: 0.16 });
+    [[0.3, 0.3, 0.3], [-0.35, 0.1, 0.3], [0.1, -0.35, 0.3], [0, 0.4, -0.3], [-0.2, -0.2, -0.4]].forEach(([x, y, z], i) =>
+      boulder.add(Models.ball(0.26, 1), i % 2 ? 0xb9e4f4 : 0xe8f6fc, { at: [x, y, z], rough: 0.2, vary: 0.12 }));
+    this.shapes = { boulder: boulder.mesh(Models.bright), crystal, cone: cone.mesh(Models.bright), thorn: thorn.mesh(Models.bright), snow: snow.mesh(Models.bright) };
 
     // curling roots that burst out of the ground
     const roots = Models.part(9);
@@ -296,6 +299,37 @@ const Effects = {
   },
   ruffle(at) {
     this.burst({ x: at.x, y: 0.9, z: at.z }, 5, { from: this.smoke, color: [0xf4fafd, 0xd6ecf7], size: 0.16, push: 1.2, rise: 0.4, life: 0.4, grow: 0.6 });
+  },
+
+  boulder() {
+    const group = new THREE.Group();
+    group.add(this.shapes.boulder.clone());
+    return group;
+  },
+
+  // Orange circle that fills up until something lands in it
+  mark(radius) {
+    if (!this.markLooks) {
+      const look = opacity => new THREE.MeshBasicMaterial({ color: 0xff9a4d, transparent: true, opacity, depthWrite: false });
+      this.markLooks = [look(0.42), look(0.95)];
+      this.markShapes = [new THREE.CircleGeometry(1, 32), new THREE.RingGeometry(0.93, 1, 40)].map(s => s.rotateX(-Math.PI / 2));
+    }
+    const group = new THREE.Group();
+    this.markShapes.forEach((shape, i) => group.add(new THREE.Mesh(shape, this.markLooks[i])));
+    group.scale.set(radius, 1, radius);
+    this.fillMark(group, 0);
+    return group;
+  },
+  fillMark(mark, t) { mark.children[0].scale.setScalar(Math.max(0.01, t)); },
+
+  // A ball of ice breaks on the ground: big pieces, small pieces and snow
+  shatter(x, z, radius) {
+    const at = { x, y: 0.4, z };
+    this.burst(at, 16, { color: [0x84c8e4, 0xb9e4f4, 0x62aecf, 0xffffff], size: 0.2, push: 5, lift: 4, life: 0.75, fall: 12, spread: 0.3 });
+    this.burst(at, 14, { color: [0xffffff, 0xcdefff], size: 0.09, push: 6.5, lift: 3, life: 0.55, fall: 9, spread: 0.3 });
+    this.burst(at, 6, { from: this.smoke, color: [0xf2f6ff], size: 0.3, push: 2, life: 0.45, grow: 0.8 });
+    this.wave(x, z, radius * 1.1, 0xe6f7ff, 0.35);
+    this.shake = 0.18;
   },
 
   // Pieces of ice armour fly off. all: the last piece breaks

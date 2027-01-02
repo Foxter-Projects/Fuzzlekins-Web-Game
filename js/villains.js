@@ -488,6 +488,12 @@ const Villains = {
     shell(4, j.torso, [0, 0.24, 0.24], (p, lump) => { lump(0.46, ice, { size: [1.2, 0.78, 0.82] }); lump(0.2, pale, { at: [0.2, 0.06, 0.24] }); lump(0.2, deep, { at: [-0.2, -0.02, 0.25] }); });
     [[5, -1], [6, 1]].forEach(([n, s]) => shell(n, j.torso, [0.46 * s, 0.62, 0.06], (p, lump) => { lump(0.36, s > 0 ? ice : deep, { size: [0.7, 1.4, 1.05] }); lump(0.18, pale, { at: [0.1 * s, 0.1, 0.24] }); }));
 
+    const ball3d = new THREE.Group();                     // the ice he lifts over his head
+    ball3d.name = 'boulder';
+    ball3d.position.set(0, 2.45, 0.1);
+    ball3d.add(Effects.shapes.boulder.clone());
+    j.root.add(ball3d);
+
     [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
       const arm = Models.part(121 + s), leg = Models.part(124 + s);
       this.chain(arm, skin, [[0, 0, 0], [0.24 * s, -0.4, 0.04], [0.28 * s, -0.78, 0.16]], 0.2, 0.17, { rough: 0.08, vary: 0.13 });
@@ -566,7 +572,11 @@ const Villains = {
     l.legLeft.rotation.x = step * 0.65;
     l.legRight.rotation.x = -step * 0.65;
     f.model.position.y = Math.abs(step) * 0.07;
-    if (f.stats.ice) for (let i = 0; i < f.stats.ice; i++) l['ice' + i].visible = i < f.ice;
+    if (f.stats.ice) {
+      for (let i = 0; i < f.stats.ice; i++) l['ice' + i].visible = i < f.ice;
+      l.boulder.visible = f.windup > 0;
+      l.boulder.scale.setScalar(Math.max(0.01, f.windup > 0 ? Math.min(1, (1 - f.windup / f.full) * 1.6) / f.stats.size : 0));
+    }
     if (f.limbs.cloud) this.drift(f, dt);
     f.model.scale.y = f.model.scale.x * (f.hitTime > 0 ? 0.82 : 1);  // squashes when hit
   }

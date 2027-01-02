@@ -10,6 +10,8 @@ const Combat = {
   bolts: [],
   shots: [],          // pinecones fired by enemies
   traps: [],          // root traps on the ground
+  balls: [],          // ice thrown by Ice Lump
+  ballReach: 1.5,     // how wide they shatter
   rooted: -9,         // seconds Pip is stuck for
 
   init() {
@@ -98,6 +100,9 @@ const Combat = {
     this.bolts.forEach(b => this.scene.remove(b.mesh));
     this.shots.forEach(s => this.scene.remove(s.mesh));
     this.traps.forEach(t => this.scene.remove(t.mesh));
+    this.balls.forEach(b => this.scene.remove(b.mesh, b.mark));
+    this.foes.forEach(f => this.dropAims(f));
+    this.balls = [];
     this.traps = [];
     this.rooted = -9;
     this.foes = [];
@@ -239,6 +244,7 @@ const Combat = {
     Sound.play(f.hp > 0 ? 'hit' : 'poof');
     if (f.hp <= 0) {
       Effects.vanish(f);
+      this.dropAims(f);
       this.scene.remove(f.model);
       this.foes.splice(this.foes.indexOf(f), 1);
     }
@@ -266,12 +272,12 @@ const Combat = {
     this.say('Beat the Thornlings to break his shield!');
   },
 
-  // Stump Hulk and Ice Lump: walk up, then slam the ground. Without his ice, the Lump is faster
+  // Stump Hulk: walks up, then slams the ground
   slam(f, d, step, dt) {
-    const reach = 3, quick = f.stats.ice && !f.ice, full = quick ? 1 : 1.2;
+    const reach = 3;
     if (f.windup > 0) {
       f.windup -= dt;
-      const at = f.model.position, t = 1 - Math.max(0, f.windup) / full;
+      const at = f.model.position, t = 1 - Math.max(0, f.windup) / 1.2;
       this.slamEdge.position.set(at.x, 0.11, at.z);
       this.slamRing.position.set(at.x, 0.1, at.z);
       this.slamEdge.scale.setScalar(reach);
@@ -279,17 +285,73 @@ const Combat = {
       this.slamRing.visible = this.slamEdge.visible = true;
       f.model.scale.setScalar(f.stats.size * (1 + t * 0.2));
       if (f.windup <= 0) {
-        f.rest = quick ? 1.1 : 1.5;
+        f.rest = 1.5;
         Sound.play('slam');
         Effects.slam(f.model.position.x, f.model.position.z, reach);
-        if (d < reach && this.safe <= 0) {
-          const p = Player.model.position;
-          if (f.stats.ice) Player.knock((p.x - at.x) / (d || 1), (p.z - at.z) / (d || 1));      // sends Pip sliding
-          this.hurt();
-        }
+        if (d < reach && this.safe <= 0) this.hurt();
       }
-    } else if (d < 2.6 && f.rest <= 0) { f.windup = full; Sound.play('warn'); }
-    else if (d > 1.9) step(quick ? 1.5 : 1);
+    } else if (d < 2.6 && f.rest <= 0) { f.windup = 1.2; Sound.play('warn'); }
+    else if (d > 1.9) step(1);
+  },
+
+  // Ice Lump: lifts a ball of ice over his head and throws it at the orange circle. Without his ice he throws three
+  lob(f, d, dx, dz, step, dt) {
+    const p = Player.model.position, three = !f.ice;
+    if (f.windup > 0) {
+      f.windup -= dt;
+      if (f.windup > 0.4) {                             // the circles follow Pip, then stay
+        const x = dx / (d || 1), z = dz / (d || 1);
+        f.aims.forEach(a => a.mark.position.set(p.x - z * a.side, 0.12, p.z + x * a.side));
+      }
+      f.aims.forEach(a => Effects.fillMark(a.mark, (1 - Math.max(0, f.windup) / f.full) * 0.55));
+      if (f.windup > 0) return;
+      f.rest = three ? 1.5 : 1.3;
+      const e = f.model.position;
+      Sound.play('throw');
+      f.aims.forEach(a => {
+        const mesh = Effects.boulder();
+        mesh.position.set(e.x, 2.4 * f.stats.size, e.z);
+        this.scene.add(mesh);
+        this.balls.push({ mesh, mark: a.mark, time: 0, from: mesh.position.clone() });
+      });
+      f.aims = [];
+    } else if (f.rest <= 0 && d < 12) {
+      this.dropAims(f);
+      f.windup = f.full = three ? 1.2 : 1.1;
+      f.aims = (three ? [0, -2.7, 2.7] : [0]).map(side => {
+        const mark = Effects.mark(this.ballReach);
+        mark.position.set(p.x, 0.12, p.z);
+        this.scene.add(mark);
+        return { mark, side };
+      });
+      Sound.play('warn');
+    } else if (d > 6) step(1);
+    else if (d < 3.5) step(-0.8);
+  },
+  dropAims(f) {                                         // stunned: nothing is thrown
+    (f.aims || []).forEach(a => this.scene.remove(a.mark));
+    f.aims = [];
+  },
+
+  // Balls of ice fly in a high curve and shatter where they land
+  moveBalls(dt) {
+    const balls = this.balls, fly = 0.85;
+    for (let i = balls.length - 1; i >= 0 && this.balls === balls; i--) {        // stops if the level restarts
+      const b = balls[i], to = b.mark.position, p = Player.model.position;
+      b.time += dt;
+      const t = Math.min(1, b.time / fly);
+      b.mesh.position.set(b.from.x + (to.x - b.from.x) * t, b.from.y * (1 - t) + 0.5 * t + Math.sin(t * Math.PI) * 2.2, b.from.z + (to.z - b.from.z) * t);
+      b.mesh.rotation.x += dt * 7;
+      Effects.fillMark(b.mark, 0.55 + t * 0.45);
+      if (t < 1) continue;
+      this.scene.remove(b.mesh);
+      this.scene.remove(b.mark);
+      balls.splice(i, 1);
+      Effects.shatter(to.x, to.z, this.ballReach);
+      Sound.play('crash');
+      const x = p.x - to.x, z = p.z - to.z, d = Math.hypot(x, z);
+      if (d < this.ballReach && this.safe <= 0) { Player.knock(x / (d || 1), z / (d || 1)); this.hurt(); }
+    }
   },
 
   // Snag: keeps away, then takes turns throwing thorns and setting root traps
@@ -430,15 +492,17 @@ const Combat = {
       f.stun -= dt;
       f.dash = 0;
       if (f.warn) f.warn.visible = false;
+      if (f.aims && f.aims.length) this.dropAims(f);
       if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
-    } else if (f.stats.slammer || f.stats.caster) {
+    } else if (f.stats.slammer || f.stats.caster || f.stats.lobber) {
       f.model.rotation.z = 0;
       const step = way => {
         e.x += dx / (d || 1) * f.stats.speed * way * dt;
         e.z += dz / (d || 1) * f.stats.speed * way * dt;
       };
       if (f.stats.slammer) this.slam(f, d, step, dt);
+      else if (f.stats.lobber) this.lob(f, d, dx, dz, step, dt);
       else this.cast(f, d, step, dt);
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
@@ -598,6 +662,7 @@ const Combat = {
     }
     this.moveShots(dt);
     this.moveTraps(dt);
+    this.moveBalls(dt);
     if (!this.active) return;
     const aimed = this.aim();
     this.aimRing.visible = !!aimed;
