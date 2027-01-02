@@ -42,19 +42,20 @@ button { font-family: inherit; font-weight: bold; border: 0; border-radius: 24px
   padding: 8px 18px; background: rgba(20, 26, 50, .85); color: #fff4dc; }
 
 #attack { position: fixed; right: 24px; bottom: calc(60px + env(safe-area-inset-bottom));
-  width: 92px; height: 92px; padding: 0; border-radius: 50%; touch-action: none; background: none; }
+  width: 92px; height: 92px; padding: 0; border-radius: 50%; touch-action: none; background: none;
+  transition: transform .08s; }
+#attack.pressed { transform: scale(.88); transition-duration: .03s; }        /* the ring shrinks with it */
 /* the wand button itself */
 #attack::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
   background: url("../assets/images/button-spark.png") center / contain no-repeat;
-  transition: transform .08s, filter .2s, box-shadow .2s; }
-#attack.pressed::after { transform: scale(.88); transition-duration: .03s, .2s, .2s; }
-#attack.charging::after { filter: brightness(1.25); box-shadow: 0 0 16px 4px #8fe4ff; transition-duration: .08s, .5s, .5s; }
+  transition: filter .2s, box-shadow .2s; }
+#attack.charging::after { filter: brightness(1.25); box-shadow: 0 0 16px 4px #8fe4ff; transition-duration: .5s; }
 #attack.charged::after { filter: brightness(1.4); box-shadow: 0 0 26px 12px #c9f3ff; }
 /* ring around it: fills up while Flash recharges, full and bright = Flash is ready */
-#attack::before { content: ""; position: absolute; inset: -11px; border-radius: 50%;
+#attack::before { content: ""; position: absolute; inset: -8px; border-radius: 50%;
   background: conic-gradient(#6fdcff calc(var(--flash, 1) * 360deg), rgba(16, 22, 46, .75) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px));
   animation: flash-ready .45s ease-out; }
 #attack.waiting::before { background: conic-gradient(#4a9fd0 calc(var(--flash, 1) * 360deg), rgba(16, 22, 46, .75) 0); animation: none; }
 @keyframes flash-ready { 0% { transform: scale(1); } 35% { transform: scale(1.14); filter: brightness(1.6); } 100% { transform: scale(1); } }
