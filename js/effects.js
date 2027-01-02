@@ -250,28 +250,40 @@ const Effects = {
     return lane;
   },
 
-  // Orange line that shows where a snowball will go. The bright part runs along it and reaches the end as it is spat
+  // Soft orange dots that lead to a circle where the snowball will land. They light up one by one
   aimLine(model) {
-    if (!this.lineShape) {
-      this.lineShape = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);       // 1 long, starts at 0
-      const look = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-      this.lineLooks = [look(0xff9a4d, 0.45), look(0xff6a10, 0.95)];
+    if (!this.dotShape) {
+      const look = opacity => new THREE.MeshBasicMaterial({ color: 0xff9a4d, transparent: true, opacity, depthWrite: false });
+      this.dotShape = new THREE.CircleGeometry(0.13, 12).rotateX(-Math.PI / 2);
+      this.spotShape = new THREE.CircleGeometry(0.6, 24).rotateX(-Math.PI / 2);
+      this.edgeShape = new THREE.RingGeometry(0.53, 0.62, 28).rotateX(-Math.PI / 2);
+      this.dotLooks = { pale: look(0.3), lit: look(0.75), spot: look(0.4), edge: look(0.8) };
     }
-    const line = new THREE.Group();
-    this.lineLooks.forEach((look, i) => {
-      const strip = new THREE.Mesh(this.lineShape, look);
-      strip.position.y = i * 0.01;
-      line.add(strip);
-    });
+    const line = new THREE.Group(), add = (shape, look) => {
+      const mesh = new THREE.Mesh(shape, look);
+      line.add(mesh);
+      return mesh;
+    };
+    line.userData = { spot: add(this.spotShape, this.dotLooks.spot), edge: add(this.edgeShape, this.dotLooks.edge), dots: [] };
+    for (let i = 0; i < 18; i++) line.userData.dots.push(add(this.dotShape, this.dotLooks.pale));
     line.position.y = 0.16;
     line.visible = false;
     model.add(line);
     return line;
   },
-  drawLine(line, size, long, t) {
+  // long: how far the snowball flies, lands: false if ice, a rock or a tree stops it, t: from 0 to 1
+  drawLine(line, size, long, lands, t) {
+    const { spot, edge, dots } = line.userData, end = lands ? long - 0.75 : long - 0.1;
     line.visible = true;
-    line.children[0].scale.set(0.42 / size, 1, long / size);
-    line.children[1].scale.set(0.2 / size, 1, Math.max(0.01, long * t) / size);
+    line.scale.setScalar(1 / size);
+    dots.forEach((dot, i) => {
+      dot.position.z = 0.8 + i * 0.55;
+      dot.visible = dot.position.z < end;
+      dot.material = dot.position.z < long * t ? this.dotLooks.lit : this.dotLooks.pale;
+    });
+    spot.visible = edge.visible = lands;
+    spot.position.z = edge.position.z = long;
+    spot.scale.setScalar(Math.max(0.01, t));
   },
 
   // Ice dust behind skates, sliding feet and sliding blocks

@@ -303,19 +303,20 @@ const Combat = {
     }
   },
 
-  // Snowspitter: puffs up while an orange line follows Pip, holds the aim, then spits a snowball
+  // Snowspitter: puffs up while orange dots follow Pip, holds the aim, then spits a snowball that lands at the circle
   spit(f, d, dx, dz, dt) {
     const e = f.model.position, size = f.stats.size;
     f.lane.visible = false;
     if (f.windup > 0) {
       f.windup -= dt;
-      if (f.windup > 0.45) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); }       // then the direction is fixed
+      if (f.windup > 0.45) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); f.far = d; }       // then the aim is fixed
       f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
-      if (f.windup <= 0) { f.rest = 2.4; this.shoot(f, f.wayX, f.wayZ); return; }
-      Effects.drawLine(f.lane, size, this.reach(e, f.wayX, f.wayZ), 1 - f.windup / f.full);
+      if (f.windup <= 0) { f.rest = 2.4; this.shoot(f, f.wayX, f.wayZ, f.far / 7); return; }
+      const free = this.reach(e, f.wayX, f.wayZ, f.far);
+      Effects.drawLine(f.lane, size, free, free >= f.far, 1 - f.windup / f.full);
     } else if (d < 9 && f.rest <= 0 && !this.foes.some(o => o !== f && o.stats.spitter && o.windup > 0)) {      // one at a time
       f.windup = f.full = 1.2;
-      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1);
+      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); f.far = d;
       Sound.play('puff');
     } else {                               // keeps its distance
       const way = d > 7.5 ? 1 : d < 4 ? -1 : 0;
@@ -329,10 +330,10 @@ const Combat = {
     return !!((this.area.inTrees && this.area.inTrees(x, z)) || (this.area.inIce && this.area.inIce(x, z)) ||
       this.area.obstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r));
   },
-  reach(from, x, z) {
-    let far = 0.6;
-    while (far < 11 && !this.stopped(from.x + x * far, from.z + z * far)) far += 0.2;
-    return far;
+  // How far something can fly this way before it is stopped, up to a limit
+  reach(from, x, z, limit) {
+    for (let far = 0.6; far < limit; far += 0.2) if (this.stopped(from.x + x * far, from.z + z * far)) return far;
+    return limit;
   },
 
   move(f, dt) {
@@ -413,12 +414,12 @@ const Combat = {
     this.area.clamp(e, false);
   },
 
-  shoot(f, x, z) {
+  shoot(f, x, z, life = 1.8) {
     Sound.play(f.stats.spitter ? 'spit' : 'throw');
     const mesh = Effects.projectile(f.stats.caster ? 'thorn' : f.stats.spitter ? 'snow' : 'cone', x, z);
     mesh.position.set(f.model.position.x, 1, f.model.position.z);
     this.scene.add(mesh);
-    this.shots.push({ mesh, x, z, life: 1.8 });
+    this.shots.push({ mesh, x, z, life });
   },
 
   moveShots(dt) {
@@ -431,12 +432,13 @@ const Combat = {
       s.life -= dt;
       Effects.fly(s.mesh, dt);
       const blocked = this.stopped(at.x, at.z), snow = s.mesh.userData.kind === 'snow';
+      if (snow) at.y = Math.min(1, 0.3 + Math.max(0, s.life) * 2.5);        // drops as it lands
       const hit = Math.hypot(at.x - p.x, at.z - p.z) < 0.6;
       if (blocked || hit || s.life <= 0) {
         this.scene.remove(s.mesh);
-        if (blocked || hit) Effects.land(s.mesh, true);
+        if (blocked || hit || snow) Effects.land(s.mesh, true);
         shots.splice(i, 1);
-        if (snow && (blocked || hit)) Sound.play('splat');
+        if (snow) Sound.play('splat');
         if (hit && !blocked && this.safe <= 0) {
           if (snow) Player.knock(s.x, s.z);
           this.hurt();
