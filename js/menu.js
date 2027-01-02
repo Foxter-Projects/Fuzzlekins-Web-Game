@@ -6,7 +6,7 @@ const Menu = {
   // where each level sits on map.jpg, in % from the left and top
   spots: [
     [35, 96.8], [51, 91.9], [59.5, 86.6], [47, 81.8],          // Pine Forest
-    [32, 79.3], [21, 75], [26, 70.2], [42.3, 66.3],            // Frozen Lake
+    [32, 79.3], [20.5, 75.2], [28, 69.7], [42.3, 66.3],            // Frozen Lake
     [60.5, 63], [66, 56.6], [76.5, 52], [60, 49.6],            // Misty Marsh
     [47, 45.2], [33, 43], [18.5, 38.7], [34.5, 35.2],          // Twilight Cliffs
     [54, 32.4], [43.5, 28.4], [28.5, 25], [45, 19.8]           // Hex's Fortress
@@ -68,6 +68,7 @@ const Menu = {
         (n === reached ? ' now' : '');
       b.style.left = x + '%';
       b.style.top = y + '%';
+      b.style.setProperty('--chapter', Math.floor(i / 4));      // each chapter has its own button
       b.textContent = open ? n : '';
       b.disabled = !open;
       b.setAttribute('aria-label', `Level ${n}` + (open ? '' : ', locked'));

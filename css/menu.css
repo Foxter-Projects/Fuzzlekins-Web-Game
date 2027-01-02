@@ -44,14 +44,18 @@
 #map { overflow-y: auto; -webkit-overflow-scrolling: touch; background: #0f1830; }
 #map-picture { position: relative; width: max(min(100vw, 520px), 56.25vh); left: 50%; transform: translateX(-50%);
   aspect-ratio: 756 / 1344; background: url("../assets/images/map.jpg") center / 100% 100% no-repeat; }
-.spot { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; padding: 0; border-radius: 50%;
-  font-size: 18px; color: #2a1c10; background: #ffc766; border: 3px solid #fff4dc; box-shadow: 0 3px 8px rgba(0, 0, 0, .6); }
-.spot.boss { color: #10243a; background: #8fe4ff; }
-.spot.locked { width: 32px; height: 32px; margin: -16px 0 0 -16px; border: 0; box-shadow: none; opacity: .9;
-  background: url("../assets/images/icon-lock.png") center / contain no-repeat; }
-.spot.locked.boss { background-image: url("../assets/images/icon-crystal.png"); filter: grayscale(.6); }
-.spot.now { animation: now 1.2s ease-in-out infinite alternate; }
-@keyframes now { to { box-shadow: 0 0 20px 8px #ffc766; } }
+/* level-buttons.png holds five buttons side by side, one for each chapter (--chapter: 0 to 4) */
+.spot { --size: 58px; position: absolute; width: var(--size); height: var(--size); margin: calc(var(--size) / -2); padding: 0; border: 0; border-radius: 50%;
+  isolation: isolate; font-size: 18px; color: #fff4dc; text-shadow: 0 2px 3px rgba(0, 0, 0, .8);
+  background: url("../assets/images/level-buttons.png") calc(var(--chapter) * 25%) 0 / 500% 100% no-repeat; }
+.spot.boss { --size: 68px; font-size: 20px; color: #a6ecff; }
+.spot.locked { --size: 50px; filter: brightness(.62) saturate(.75); }
+.spot.locked.boss { --size: 58px; }
+.spot.locked::before, .spot.boss::after { content: ""; position: absolute; background: center / contain no-repeat; }
+.spot.locked::before { inset: 33%; background-image: url("../assets/images/icon-lock.png"); }
+.spot.boss::after { left: 35%; top: 69%; width: 30%; height: 30%; background-image: url("../assets/images/icon-crystal.png"); }
+.spot.now::before { content: ""; position: absolute; z-index: -1; inset: 14%; border-radius: 50%; animation: now 1.1s ease-in-out infinite alternate; }
+@keyframes now { from { box-shadow: 0 0 6px 2px #ffd27a; } to { box-shadow: 0 0 20px 9px #ffc766; } }
 #map-back { position: fixed; left: 14px; top: calc(12px + env(safe-area-inset-top)); z-index: 1; }
 
 .pill { padding: 11px 18px; font-size: 15px; background: rgba(20, 26, 50, .9); color: #fff4dc; }
