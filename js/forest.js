@@ -80,6 +80,14 @@ const Forest = {
       return block;
     });
 
+    this.ring = null;                       // spikes around the arena, only for Puff
+    this.cover = onRoad(level.cover);       // where his ice blocks rise
+    if (level.throne) {
+      const [x, z] = onRoad([level.throne])[0], throne = Scenery.throne();
+      throne.position.set(x, 0, z);
+      scene.add(throne);
+      this.obstacles.push({ x, z, r: 1.6 });
+    }
     this.spots = onRoad(level.spots).map(([x, z]) => {        // marks where blocks belong
       const mark = Scenery.mark();
       mark.position.set(x, 0, z);
@@ -225,7 +233,7 @@ const Forest = {
   // Pip walks into a block: it creeps over snow, and shoots away on ice
   push(p, move, dt) {
     this.blocks.forEach(b => {
-      if (b.done) return;
+      if (b.done || b.gone !== undefined) return;
       const dx = b.x - p.x, dz = b.z - p.z, side = Math.abs(dx) > Math.abs(dz);
       const way = side ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
       const near = Math.max(Math.abs(dx), Math.abs(dz)) < b.half + 0.55 && Math.min(Math.abs(dx), Math.abs(dz)) < 0.7;
@@ -285,19 +293,70 @@ const Forest = {
 
   slideBlocks(dt) {
     this.blocks.forEach(b => {
+      if (b.gone !== undefined) { this.regrow(b, dt); return; }
       if (!b.vx && !b.vz) return;
       Effects.dust(b.x - Math.sign(b.vx) * 0.7, b.z - Math.sign(b.vz) * 0.7, 0.09);
       [...Combat.foes].forEach(f => {                    // enemies in the way get knocked
         const e = f.model.position;
+        if (f.stats.boss) {                              // a bullseye! The block breaks on him
+          if (!b.brittle || Math.abs(e.x - b.x) > 1.6 || Math.abs(e.z - b.z) > 1.6) return;
+          this.breakBlock(b);
+          if (!f.shielded) f.stun = 1.2;
+          Combat.damage(f, 3);
+          return;
+        }
         if (!f.misty && f.hitTime <= 0 && Math.abs(e.x - b.x) < 1.25 && Math.abs(e.z - b.z) < 1.25) { f.stun = 1; Combat.damage(f, 1); }
       });
+      if (b.gone !== undefined) return;
       const steps = Math.ceil(Math.hypot(b.vx, b.vz) * dt / 0.05), vx = b.vx * dt / steps, vz = b.vz * dt / steps;
       let went = true;
       for (let i = 0; i < steps && went && !b.done; i++) went = this.moveBlock(b, vx, vz);       // small steps, so it stops right against things
       if (b.done) return;
       if (!went) { Effects.chips(b.x + Math.sign(b.vx) * 0.75, b.z + Math.sign(b.vz) * 0.75); Sound.play('thud'); }
+      if (b.brittle && (!went || !this.onIce(b.x, b.z))) { this.breakBlock(b); return; }
       if (!went || !this.onIce(b.x, b.z)) b.vx = b.vz = b.pushed = 0;       // snow stops it
     });
+  },
+
+  // Puff's arena: spikes come out all around, and ice blocks rise to hide behind
+  raiseArena() {
+    if (this.ring) return;
+    const z = this.arena.z, x = this.center(z);
+    this.ring = Scenery.spikeRing(x, z, this.arena.radius);
+    this.scene.add(this.ring);
+    this.cover.forEach(([bx, bz], i) => {
+      const mesh = Scenery.iceBlock(), b = { x: 999, z: 0, r: 0.85, half: 0.75, home: [bx, bz], vx: 0, vz: 0, pushed: 0, mesh, brittle: true, gone: 0.5 + i * 0.25 };
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.blocks.push(b);
+      this.obstacles.push(b);
+    });
+  },
+
+  // These blocks break when they hit something, and a new one rises in the same place a little later
+  breakBlock(b) {
+    Effects.shatter(b.x, b.z, 1);
+    Sound.play('crash');
+    b.x = 999;
+    b.vx = b.vz = b.pushed = 0;
+    b.mesh.visible = false;
+    b.gone = 4;
+  },
+  regrow(b, dt) {
+    const [x, z] = b.home, near = p => Math.hypot(p.x - x, p.z - z) < 1.7;
+    if (b.gone > 0) {
+      b.gone -= dt;
+      if (b.gone <= 0 && (near(Player.model.position) || Combat.foes.some(f => near(f.model.position)))) b.gone = 0.3;      // wait until the place is free
+      if (b.gone > 0) return;
+      b.x = x; b.z = z;
+      b.mesh.position.set(x, 0, z);
+      b.mesh.visible = true;
+      Effects.chips(x, z);
+      Sound.play('push');
+    }
+    b.gone -= dt;                                       // below 0: growing
+    b.mesh.scale.set(1, Math.min(1, -b.gone / 0.35), 1);
+    if (b.gone < -0.35) { b.mesh.scale.set(1, 1, 1); b.gone = undefined; }
   },
 
   // Blocks that are already on a mark stay there
@@ -454,5 +513,8 @@ const Forest = {
     p.z = Math.max(this.leaving ? this.goal - 20 : this.open ? this.goal - 5 : this.goal + 1, Math.min(south, p.z));
     const w = this.width(p.z), middle = this.center(p.z);
     p.x = Math.max(middle - w, Math.min(middle + w, p.x));
+    if (!this.ring) return;                 // stay inside the spikes
+    const x = p.x - this.center(this.arena.z), z = p.z - this.arena.z, d = Math.hypot(x, z), most = this.arena.radius - 0.7;
+    if (d > most) { p.x += x / d * (most - d); p.z += z / d * (most - d); }
   }
 };

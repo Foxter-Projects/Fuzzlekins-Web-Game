@@ -332,6 +332,15 @@ const Effects = {
     this.shake = 0.18;
   },
 
+  // Puff's wind: snow and streaks that race away from him in a wide fan
+  wind(x, z, way) {
+    for (let i = 0; i < 7; i++) {
+      const a = way + (Math.random() - 0.5) * 1.1, dir = [Math.sin(a), Math.cos(a)], far = 0.8 + Math.random() * 5;
+      this.bit(i % 2 ? this.shards : this.smoke, { x: x + dir[0] * far, y: 0.5 + Math.random() * 1.1, z: z + dir[1] * far },
+        { color: i % 3 ? 0xffffff : 0xcdeaf8, size: i % 2 ? 0.08 : 0.2, life: 0.55, way: dir, push: 15, spread: 0.3 });
+    }
+  },
+
   // Pieces of ice armour fly off. all: the last piece breaks
   breakIce(f, all) {
     const p = f.model.position, size = f.stats.size;

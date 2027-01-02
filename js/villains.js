@@ -514,6 +514,73 @@ const Villains = {
     return j.root;
   },
 
+  // Puff: round and proud, with a crown of ice, hair like a cloud, a long scarf and the crystal piece
+  puff() {
+    const skin = 0x5a5272, blush = 0x75587a, cloud = 0xdfeaf3, white = 0xf5f9fc, cloth = 0xc2ecfb, fold = 0x9ad2ea, blue = [0xa9def5, 0xd3f1fc, 0x86cdec], { ball, spike } = Models;
+    const j = this.skeleton({ hip: 0.5, neck: 1.1, shoulder: [0.5, 0.98, 0.04], leg: [0.24, 0.36, 0] });
+    const body = Models.part(131)
+      .add(ball(0.56), skin, { at: [0, 0.08, 0], size: [1.04, 1, 0.95], rough: 0.05, vary: 0.12 })
+      .add(ball(0.15, 1), cloud, { at: [0, -0.1, -0.56], rough: 0.2 });                                          // tail
+    body.add(new THREE.TorusGeometry(0.36, 0.13, 5, 12), cloth, { at: [0, 0.54, 0.02], turn: [Math.PI / 2, 0, 0], vary: 0.14 })       // scarf
+      .add(new THREE.TorusGeometry(0.4, 0.1, 5, 12), fold, { at: [0, 0.44, 0.03], turn: [Math.PI / 2 + 0.12, 0, 0], vary: 0.14 })
+      .add(new THREE.BoxGeometry(0.2, 0.46, 0.06), cloth, { at: [-0.2, 0.22, 0.52], turn: [-0.15, 0, -0.08], vary: 0.14 });
+    [-1, 0, 1].forEach(i => body.add(new THREE.ConeGeometry(0.05, 0.16, 3), fold, { at: [-0.18 + i * 0.065, -0.06, 0.55], turn: [Math.PI, 0, 0] }));
+    j.torso.add(body.mesh());
+    const tail = new THREE.Group();                       // end of the scarf, flies in the wind
+    tail.name = 'scarf';
+    tail.position.set(0.18, 0.5, -0.36);
+    tail.add(Models.part(133).add(new THREE.BoxGeometry(0.24, 0.05, 0.6), cloth, { at: [0, 0, -0.28], vary: 0.14 })
+      .add(new THREE.ConeGeometry(0.07, 0.22, 3), fold, { at: [-0.07, 0, -0.66], turn: [-Math.PI / 2, 0, 0] }).add(new THREE.ConeGeometry(0.07, 0.26, 3), cloth, { at: [0.07, 0, -0.68], turn: [-Math.PI / 2, 0, 0] }).mesh());
+    j.torso.add(tail);
+
+    const head = Models.part(135)
+      .add(ball(0.5), skin, { at: [0, 0.28, 0.04], size: [1.1, 0.9, 0.95], rough: 0.05, vary: 0.12 })
+      .add(ball(0.055, 1), 0x3f3654, { at: [0, 0.27, 0.53], size: [1.4, 0.8, 0.8] });
+    const hair = Models.part(136);
+    [[0, 0.56, -0.3, 0.34], [-0.34, 0.46, -0.24, 0.28], [0.34, 0.46, -0.24, 0.28], [0, 0.28, -0.46, 0.34], [-0.36, 0.18, -0.3, 0.26], [0.36, 0.18, -0.3, 0.26],
+      [-0.5, 0.28, -0.02, 0.2], [0.5, 0.28, -0.02, 0.2], [-0.2, 0.7, -0.14, 0.22], [0.2, 0.7, -0.14, 0.22], [0, 0.06, -0.4, 0.24]]
+      .forEach(([x, y, z, r], i) => hair.add(ball(r, 1), i % 3 ? cloud : white, { at: [x, y, z], rough: 0.12, vary: 0.07 }));
+    const crown = Models.part(137);
+    for (let i = 0; i < 9; i++) {                         // tallest spike in front
+      const a = (i - 4) * 0.42, tall = [0.26, 0.34, 0.42, 0.5, 0.78, 0.5, 0.42, 0.34, 0.26][i];
+      crown.add(spike(i === 4 ? 0.13 : 0.1, tall), blue[i % 3], { at: [Math.sin(a) * 0.43, 0.56 + tall / 2, Math.cos(a) * 0.36 + 0.02], turn: [Math.cos(a) * 0.16, 0, -Math.sin(a) * 0.3], vary: 0.12 })
+        .add(spike(0.09, 0.2), blue[(i + 1) % 3], { at: [Math.sin(a) * 0.45, 0.52, Math.cos(a) * 0.4 + 0.02], turn: [Math.PI, 0, 0], vary: 0.12 });
+    }
+    j.head.add(head.mesh(), hair.mesh(Models.bright), crown.mesh(Models.bright));
+    this.eyes(j.head, { x: 0.2, y: 0.36, z: 0.44, size: 0.12, brow: 0x40385a });
+    const face = (name, at, mesh) => {
+      const g = new THREE.Group();
+      g.name = name;
+      g.position.set(...at);
+      g.add(mesh);
+      j.head.add(g);
+    };
+    face('smile', [0, 0.13, 0.5], Models.part(138).add(new THREE.BoxGeometry(0.16, 0.024, 0.02), 0x1b1528, { at: [0.075, 0, 0], turn: [0, 0.2, 0.3] }).add(new THREE.BoxGeometry(0.16, 0.024, 0.02), 0x1b1528, { at: [-0.075, 0, 0], turn: [0, -0.2, -0.3] }).mesh());
+    face('mouth', [0, 0.13, 0.5], Models.part(139).add(ball(0.13, 1), 0x1b1528, { size: [1, 1, 0.5], vary: 0.02 }).mesh());
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      face('cheek' + n, [0.34 * s, 0.13, 0.26], Models.part(141 + s).add(ball(0.24, 1), blush, { rough: 0.06, vary: 0.12 }).mesh());
+      const puffs = Models.part(144 + s).add(ball(0.2, 1), cloud, { at: [0.06 * s, 0.02, 0], rough: 0.14 }).add(ball(0.14, 1), white, { at: [0.16 * s, -0.08, 0.06], rough: 0.14 }).add(ball(0.13, 1), cloud, { at: [0.18 * s, -0.3, 0.02], rough: 0.14 });
+      j['arm' + n].rotation.z = 0.3 * s;
+      j['arm' + n].add(this.arm(skin, s, 0.46, 0.125).mesh(), puffs.mesh(Models.bright));
+      j['leg' + n].add(this.leg(skin, s, 0.36, 0.15).mesh());
+    });
+    j.armLeft.add(Models.part(4).add(new THREE.OctahedronGeometry(0.16), 0x8fe4ff, { at: [0.14, -0.6, 0.32], size: [0.9, 1.6, 0.9], turn: [0.9, 0, 0], vary: 0.14 }).mesh(Models.bright));
+    return j.root;
+  },
+
+  // He breathes in, his cheeks swell, then he blows and his scarf flies
+  bluster(f, dt) {
+    const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0, blowing = f.blow > 0;
+    const grow = (part, size, fast = 12) => part.scale.setScalar(part.scale.x + (size - part.scale.x) * Math.min(1, dt * fast));
+    [l.cheekLeft, l.cheekRight].forEach(c => grow(c, f.windup > 0 ? 1 + t * 0.32 : blowing ? 1.1 : 0.95));
+    grow(l.mouth, f.windup > 0 ? 0.35 : blowing ? 1.25 : 0.01);
+    l.smile.visible = !blowing && f.windup <= 0;
+    l.torso.scale.x = l.torso.scale.z = 1 + t * 0.14;
+    const fly = f.windup > 0 || blowing ? 0.35 + Math.sin(f.time * 22) * 0.14 : -0.75 + Math.sin(f.time * 2.2) * 0.07;
+    l.scarf.rotation.x += (fly - l.scarf.rotation.x) * Math.min(1, dt * 8);
+    l.scarf.rotation.y = Math.sin(f.time * 3) * 0.2;
+  },
+
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
   puffUp(f, dt) {
     const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
@@ -539,6 +606,7 @@ const Villains = {
     wisp:        { rest: [0.12, -0.9, -0.9], ready: [-0.35, -2.3, -2.3], strike: [0.7, -1.5, -1.5] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     lump:        { rest: [0.06, -0.2, -0.2], ready: [-0.22, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
+    puff:        { rest: [0.02, -0.5, -0.3], ready: [-0.3, -1.1, -1.1], strike: [0.3, -0.5, -0.5] },
     snag:        { rest: [0.2, -1.1, -0.3], ready: [-0.15, -2.5, -2.3], strike: [0.45, -1.5, -1.4] }
   },
 
@@ -577,6 +645,7 @@ const Villains = {
       l.boulder.visible = f.windup > 0;
       l.boulder.scale.setScalar(Math.max(0.01, f.windup > 0 ? Math.min(1, (1 - f.windup / f.full) * 1.6) / f.stats.size : 0));
     }
+    if (l.scarf) this.bluster(f, dt);
     if (f.limbs.cloud) this.drift(f, dt);
     f.model.scale.y = f.model.scale.x * (f.hitTime > 0 ? 0.82 : 1);  // squashes when hit
   }

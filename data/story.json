@@ -51,6 +51,20 @@
       "text": "Sparks can chip the ice off. A Flash will crack it faster!"
     }
   ],
+  "puff": [
+    {
+      "who": "Puff",
+      "text": "You melted my Lump! Do you know how long he took to freeze?"
+    },
+    {
+      "who": "Pip",
+      "text": "Give back the crystal piece, Puff!"
+    },
+    {
+      "who": "Puff",
+      "text": "Come and get it... if you can stand still!"
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

@@ -16,6 +16,34 @@ const Scenery = {
     return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
   },
 
+  // Puff's throne: steps, a seat and a fan of ice behind it
+  throne() {
+    const blue = [0xa9def5, 0xd3f1fc, 0x86cdec], p = Models.part(61)
+      .add(this.box(3.4, 0.3, 2.4), 0x9bb8d8, { at: [0, 0.15, 0], vary: 0.1 })
+      .add(this.box(2.4, 0.35, 1.8), 0xb4cde6, { at: [0, 0.45, -0.2], vary: 0.1 })
+      .add(this.box(1.5, 0.5, 1), 0x74c4ea, { at: [0, 0.85, -0.3], vary: 0.14 })
+      .add(this.box(1.5, 1.5, 0.3), 0x8fd4f2, { at: [0, 1.7, -0.75], vary: 0.14 });
+    for (let i = -4; i <= 4; i++) p.add(Models.spike(0.3, 2.9 - Math.abs(i) * 0.45), blue[(i + 6) % 3], { at: [i * 0.36, 2.2 - Math.abs(i) * 0.22, -0.95], turn: [-0.08, 0, -i * 0.13], vary: 0.14 });
+    [-1, 1].forEach(s => p.add(this.box(0.3, 0.7, 1), 0x86cdec, { at: [0.85 * s, 1.05, -0.3], vary: 0.14 }).add(Models.ball(0.3, 1), this.snow, { at: [0.85 * s, 1.45, -0.1], size: [0.9, 0.5, 1.3] }));
+    return p.mesh(Models.bright);
+  },
+
+  // Ice spikes all around the boss arena. They turn orange while the wind blows
+  spikeRing(x, z, radius) {
+    const look = new THREE.MeshLambertMaterial({ color: 0x8fd4f2, emissive: 0x2a6484 }), count = 64;
+    const ring = new THREE.InstancedMesh(new THREE.ConeGeometry(0.36, 1.6, 4), look, count), spot = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      const a = i / count * Math.PI * 2, r = radius + (i % 2) * 0.35;
+      spot.position.set(x + Math.sin(a) * r, 0.6, z + Math.cos(a) * r);
+      spot.rotation.set(-Math.cos(a) * 0.45, i, Math.sin(a) * 0.45);              // lean into the arena
+      spot.scale.setScalar(0.85 + (i * 7 % 5) * 0.09);
+      spot.updateMatrix();
+      ring.setMatrixAt(i, spot.matrix);
+    }
+    ring.frustumCulled = false;
+    return ring;
+  },
+
   // Glowing square on the ground where an ice block belongs, with a crystal floating above it
   mark() {
     const group = new THREE.Group(), blue = new THREE.MeshBasicMaterial({ color: 0x8fe9ff });

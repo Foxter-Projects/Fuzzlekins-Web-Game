@@ -11,6 +11,10 @@ const Combat = {
   shots: [],          // pinecones fired by enemies
   traps: [],          // root traps on the ground
   balls: [],          // ice thrown by Ice Lump
+  hotSpikes: new THREE.Color(0xff9a4d),
+  coldSpikes: new THREE.Color(0x8fd4f2),
+  hotGlow: new THREE.Color(0xb8480a),
+  coldGlow: new THREE.Color(0x2a6484),
   ballReach: 1.5,     // how wide they shatter
   rooted: -9,         // seconds Pip is stuck for
 
@@ -71,7 +75,7 @@ const Combat = {
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
-    this.mistHint = false;
+    this.mistHint = this.windHint = this.windy = false;
     this.safe = 1; this.cooldown = 0; this.flashReady = 0; this.held = null;
     this.foes = spawns.map(([type, x, z]) => Enemies.create(type, x, z));
     this.foes.forEach(f => scene.add(f.model));
@@ -240,7 +244,7 @@ const Combat = {
     f.hp -= amount;
     f.awake = true;
     f.hitTime = 0.1;
-    if (f.stats.caster) this.callHelpers(f);
+    if (f.stats.helpers) this.callHelpers(f);
     Sound.play(f.hp > 0 ? 'hit' : 'poof');
     if (f.hp <= 0) {
       Effects.vanish(f);
@@ -257,7 +261,7 @@ const Combat = {
     }
   },
 
-  // Snag hides behind a shield at 2/3 and 1/3 health until his Thornlings are beaten
+  // Snag and Puff hide behind a shield at 2/3 and 1/3 health until their helpers are beaten
   callHelpers(f) {
     f.calls = f.calls || 0;
     const limit = f.stats.hp * (2 - f.calls) / 3;
@@ -266,10 +270,10 @@ const Combat = {
     f.calls++;
     f.shielded = true;
     Sound.play('shield');
-    f.windup = 0;
+    f.windup = f.blow = 0;
     const p = f.model.position;
-    [-2, 2].forEach(x => { this.spawn('thornling', p.x + x, p.z + 1).helper = true; });
-    this.say('Beat the Thornlings to break his shield!');
+    [-2, 2].forEach(x => { this.spawn(f.stats.helpers, p.x + x, p.z + 1).helper = true; });
+    this.say(`Beat the ${Enemies.types[f.stats.helpers].name}s to break his shield!`);
   },
 
   // Stump Hulk: walks up, then slams the ground
@@ -292,6 +296,52 @@ const Combat = {
       }
     } else if (d < 2.6 && f.rest <= 0) { f.windup = 1.2; Sound.play('warn'); }
     else if (d > 1.9) step(1);
+  },
+
+  // Puff: breathes in while orange arrows show the way, then blows Pip across the ice. Ice blocks stop the wind
+  bluster(f, d, dx, dz, step, dt) {
+    const e = f.model.position, p = Player.model.position, calls = f.calls || 0, size = f.model.scale.x;
+    f.lanes.forEach(l => { l.visible = false; });
+    this.windy = f.windup > 0 || f.blow > 0;            // the spikes turn orange
+    if (f.blow > 0) {
+      f.blow -= dt;
+      f.strike = 0.1;
+      const way = Math.atan2(f.wayX, f.wayZ);
+      f.model.rotation.y = way;
+      Effects.wind(e.x, e.z, way);
+      const turn = Math.atan2(dx, dz) - way, aside = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+      if (aside < 0.62 && this.area.clear(e, p)) {
+        const x = dx / (d || 1), z = dz / (d || 1);
+        Player.slide.x += x * 18 * dt;
+        Player.slide.z += z * 18 * dt;
+        const ax = p.x - this.area.center(this.area.arena.z), az = p.z - this.area.arena.z, far = Math.hypot(ax, az);
+        if (far > this.area.arena.radius - 0.85 && ax * x + az * z > 0.3 * far && this.safe <= 0) {      // blown into the spikes
+          f.blow = 0;
+          Effects.chips(p.x, p.z);
+          Player.knock(-ax / far, -az / far);
+          this.hurt();
+        }
+      }
+      if (f.blow <= 0) f.rest = (f.shielded ? 3.2 : 2.2) - calls * 0.45;
+    } else if (f.windup > 0) {
+      f.windup -= dt;
+      if (f.windup > 0.5) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); }        // then the direction is fixed
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      const t = Math.min(1, (1 - f.windup / f.full) * 1.7);
+      f.lanes.forEach(l => { l.visible = true; l.scale.set(1.25 / size, 1, 10 / size * t); });
+      if (f.windup <= 0) { f.blow = 1.2 + calls * 0.12; Sound.play('gust'); }
+    } else if (f.rest <= 0 && d < 13) {
+      f.windup = f.full = 1.7 - calls * 0.2;
+      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1);
+      Sound.play('inhale');
+      if (!this.windHint) { this.windHint = true; this.say('Hide behind an ice block!'); }
+    } else {                                            // wanders, but stays away from the spikes
+      const way = d > 8 ? 1 : d < 5.5 ? -1 : 0, side = Math.sin(f.time * 0.6) > 0 ? 0.55 : -0.55, x = dx / (d || 1), z = dz / (d || 1);
+      e.x += (x * way - z * side) * f.stats.speed * dt;
+      e.z += (z * way + x * side) * f.stats.speed * dt;
+      const ax = e.x - this.area.center(this.area.arena.z), az = e.z - this.area.arena.z, far = Math.hypot(ax, az);
+      if (far > 6.5) { e.x -= ax / far * (far - 6.5) * Math.min(1, dt * 4); e.z -= az / far * (far - 6.5) * Math.min(1, dt * 4); }
+    }
   },
 
   // Ice Lump: lifts a ball of ice over his head and throws it at the orange circle. Without his ice he throws three
@@ -493,9 +543,10 @@ const Combat = {
       f.dash = 0;
       if (f.warn) f.warn.visible = false;
       if (f.aims && f.aims.length) this.dropAims(f);
+      if (f.lanes) { f.lanes.forEach(l => { l.visible = false; }); f.blow = 0; this.windy = false; }
       if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
-    } else if (f.stats.slammer || f.stats.caster || f.stats.lobber) {
+    } else if (f.stats.slammer || f.stats.caster || f.stats.lobber || f.stats.blower) {
       f.model.rotation.z = 0;
       const step = way => {
         e.x += dx / (d || 1) * f.stats.speed * way * dt;
@@ -503,6 +554,7 @@ const Combat = {
       };
       if (f.stats.slammer) this.slam(f, d, step, dt);
       else if (f.stats.lobber) this.lob(f, d, dx, dz, step, dt);
+      else if (f.stats.blower) this.bluster(f, d, dx, dz, step, dt);
       else this.cast(f, d, step, dt);
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
@@ -663,6 +715,11 @@ const Combat = {
     this.moveShots(dt);
     this.moveTraps(dt);
     this.moveBalls(dt);
+    if (this.area.ring) {
+      const look = this.area.ring.material, fast = Math.min(1, dt * 5);
+      look.color.lerp(this.windy ? this.hotSpikes : this.coldSpikes, fast);
+      look.emissive.lerp(this.windy ? this.hotGlow : this.coldGlow, fast);
+    }
     if (!this.active) return;
     const aimed = this.aim();
     this.aimRing.visible = !!aimed;

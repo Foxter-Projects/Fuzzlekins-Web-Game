@@ -117,6 +117,7 @@
     const type = levels[current].bosses[stage - 1];
     setQuest('Defeat ' + Enemies.types[type].name);
     Combat.heal();
+    if (Enemies.types[type].blower) Forest.raiseArena();
     const boss = Combat.spawn(type, Forest.center(Forest.arena.z), Forest.arena.z - 4);
     boss.rest = 1.5;
     if (intro && story[type]) Dialogue.start(story[type]);
@@ -368,7 +369,7 @@
     if (!inVillage) Forest.animate(dt, clock.elapsedTime);
     Effects.update(dt, scene);
 
-    if (!inVillage && !blockHint && !frozen && Combat.active && Forest.blocks.some(b => Math.hypot(b.x - me.x, b.z - me.z) < 4)) {
+    if (!inVillage && !blockHint && !frozen && Combat.active && !Forest.arena && Forest.blocks.some(b => Math.hypot(b.x - me.x, b.z - me.z) < 4)) {
       blockHint = true;
       Combat.say(Forest.spots.length ? 'Push the ice block onto the glowing mark' : Forest.lights.length ? 'The ice block stops the light. Push it away!' : 'Walk into the ice block to push it');
     }
