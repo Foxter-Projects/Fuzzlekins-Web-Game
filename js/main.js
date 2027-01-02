@@ -140,12 +140,6 @@
   function nextChapter() {
     if (!World.northOpen) { World.openNorthGate(); Sound.play('open'); }
     setQuest('Take the north gate to the Frozen Lake');
-    offerMap();
-  }
-
-  function offerMap() {
-    again.textContent = 'Level Map';
-    again.hidden = false;
   }
 
   function startLevel(number) {
@@ -257,11 +251,10 @@
   addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'e' && !talk.hidden && !Dialogue.open) talkToElder();
   });
-  // in the village: open the map. After the newest level: play it again
+  // after the newest level: play it again
   again.addEventListener('click', () => {
     again.blur();
-    if (scene === village) Menu.show('map');
-    else goTo(current);
+    goTo(current);
   });
 
   Menu.init({

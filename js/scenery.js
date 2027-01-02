@@ -9,15 +9,27 @@ const Scenery = {
 
   // Soft round patch of warm light
   softLight() {
-    const c = document.createElement('canvas'), d = c.getContext('2d');
-    c.width = c.height = 64;
-    const fade = d.createRadialGradient(32, 32, 0, 32, 32, 32);
-    fade.addColorStop(0, 'rgba(255, 190, 90, 0.75)');
-    fade.addColorStop(0.5, 'rgba(255, 165, 70, 0.3)');
-    fade.addColorStop(1, 'rgba(255, 150, 60, 0)');
-    d.fillStyle = fade;
-    d.fillRect(0, 0, 64, 64);
-    return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+    const map = this.picture(64, [255, 172, 74], (x, z) => {
+      const d = Math.hypot(x, z);
+      return d < 0.5 ? 0.75 - d * 0.9 : 0.6 * (1 - d);
+    });
+    return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  },
+
+  // A soft see-through picture, made dot by dot. (A canvas gave coloured dots on iPhone.)
+  // strength(x, y) tells how solid each dot is, 0 to 1. x and y go from -1 to 1
+  picture(size, [r, g, b], strength) {
+    const dots = new Uint8Array(size * size * 4);
+    for (let i = 0; i < size * size; i++) {
+      const x = (i % size + 0.5) / size * 2 - 1, y = (Math.floor(i / size) + 0.5) / size * 2 - 1;
+      dots.set([r, g, b, Math.round(Math.max(0, Math.min(1, strength(x, y))) * 255)], i * 4);
+    }
+    const map = new THREE.DataTexture(dots, size, size, THREE.RGBAFormat);
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.generateMipmaps = true;
+    map.needsUpdate = true;
+    return map;
   },
 
   // Many copies of one shape, drawn in one go. spots: [[x, z, size], ...]

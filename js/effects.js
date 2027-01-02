@@ -21,29 +21,17 @@ const Effects = {
     this.paint = color;
 
     // soft round glow and star-shaped rays
-    const picture = draw => {
-      const c = document.createElement('canvas'), d = c.getContext('2d');
-      c.width = c.height = 128;
-      d.translate(64, 64);
-      draw(d);
-      return new THREE.CanvasTexture(c);
-    };
-    const fade = (d, strong) => {
-      const g = d.createRadialGradient(0, 0, 0, 0, 0, 62);
-      g.addColorStop(0, `rgba(255, 255, 255, ${strong})`);
-      g.addColorStop(0.45, `rgba(255, 255, 255, ${strong * 0.45})`);
-      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      return g;
-    };
-    const round = picture(d => { d.fillStyle = fade(d, 0.95); d.fillRect(-64, -64, 128, 128); });
-    const rays = picture(d => {
-      d.fillStyle = fade(d, 0.9);
+    const fade = (d, strong) => strong * (d < 0.45 ? 1 - d / 0.45 * 0.55 : Math.max(0, (1 - d) / 0.55 * 0.45));
+    const white = [255, 255, 255];
+    const round = Scenery.picture(128, white, (x, y) => fade(Math.hypot(x, y), 0.95));
+    const rays = Scenery.picture(128, white, (x, y) => {      // ten thin beams, long and short
+      let inside = 0;
       for (let i = 0; i < 10; i++) {
-        d.rotate(Math.PI / 5);
-        d.beginPath();
-        d.moveTo(0, 0); d.lineTo(-9, i % 2 ? -62 : -44); d.lineTo(9, i % 2 ? -62 : -44);
-        d.fill();
+        const a = i * Math.PI / 5, long = i % 2 ? 0.97 : 0.69;
+        const along = x * Math.sin(a) + y * Math.cos(a), aside = Math.abs(x * Math.cos(a) - y * Math.sin(a));
+        if (along > 0 && along < long) inside = Math.max(inside, Math.min(1, (along / long * 0.14 - aside) * 64 + 0.5));
       }
+      return inside * fade(Math.hypot(x, y), 0.9);
     });
     const glow = (map, tint) => new THREE.SpriteMaterial({ map, color: tint, transparent: true, depthWrite: false, fog: false });
     this.glows = { blue: glow(round, 0x35b8ff), purple: glow(round, 0xa63dff), orange: glow(round, 0xff8a2a), warm: glow(round, 0xffb03a), white: glow(round, 0xffffff) };
