@@ -33,6 +33,7 @@ const Forest = {
     this.islands = (level.snow || []).map(([x, z, r]) => [x + this.center(z), z, r]);
     Player.slide.x = Player.slide.z = Player.shove = 0;
     this.marsh = !!marsh;
+    this.knots = null;
     this.mud = level.mud || null;           // muddy parts: [[south, north], ...]
     this.puddles = (level.puddles || []).map(([x, z, r]) => [x + this.center(z), z, r]);
     this.planks = (level.planks || []).map(line => line.map(([x, z]) => [x + this.center(z), z]));      // wooden paths over the mud
@@ -51,10 +52,13 @@ const Forest = {
       Marsh.surface(scene, [left - 4, right + 4], [-length - 6, 6], (x, z) => this.mudDepth(x, z), Marsh.mud);
       this.planks.forEach(line => scene.add(Marsh.planks(line)));
     }
-    Scenery.gravel(scene, this.roadSides(), [to, from], (x, z) => {
+    const sides = this.roadSides();
+    if (this.planks.length) { sides[0] -= 3; sides[1] += 3; }
+    Scenery.gravel(scene, sides, [to, from], (x, z) => {
       if (this.mud && this.mudDepth(x, z) > -0.15) return -9;
       if (this.ice && (this.iceDepth(x, z) > -0.3 || this.islands.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1))) return -9;
-      const road = 1.3 - Math.abs(x - this.center(z)) / Math.hypot(1, this.slope(z));
+      const trail = this.trail(z), lean = (this.trail(z + 0.1) - this.trail(z - 0.1)) / 0.2;
+      const road = 1.3 - Math.abs(x - trail) / Math.hypot(1, lean);
       return this.room ? Math.max(road, this.room.radius - 1.5 - Math.hypot(x - this.center(this.room.z), z - this.room.z)) : road;
     }, marsh ? marsh.path : undefined);
 
@@ -508,6 +512,20 @@ const Forest = {
       }
     }
     return r[r.length - 1][1];
+  },
+
+  // Middle of the gravel. Usually the middle of the road, but it curves to the ends of the wooden bridges
+  trail(z) {
+    if (!this.planks.length) return this.center(z);
+    if (!this.knots) {
+      const ends = [], aside = ([x, at]) => [at, x - this.center(at)];
+      this.planks.forEach(line => ends.push(aside(line[0]), aside(line[line.length - 1])));
+      this.knots = [[ends[0][0] + 7, 0], ...ends, [ends[ends.length - 1][0] - 7, 0]];
+    }
+    const k = this.knots;
+    if (z >= k[0][0] || z <= k[k.length - 1][0]) return this.center(z);
+    const i = k.findIndex(([at]) => z > at), [z1, a] = k[i - 1], [z2, b] = k[i], t = (z1 - z) / (z1 - z2);
+    return this.center(z) + a + (b - a) * t * t * (3 - 2 * t);
   },
 
   slope(z) { return (this.center(z + 0.1) - this.center(z - 0.1)) / 0.2; },
