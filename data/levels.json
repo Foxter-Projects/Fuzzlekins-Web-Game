@@ -630,8 +630,6 @@
   },
   "12": {
     "name": "Level 12: Mottle's Bog",
-    "draft": true,
-    "soon": "Bog Belly is beaten! Mottle comes next.",
     "place": "marsh",
     "misty": true,
     "length": 55,
@@ -646,7 +644,7 @@
       "z": -41,
       "radius": 10
     },
-    "bosses": ["belly"],
+    "bosses": ["belly", "mottle"],
     "mud": [
       [-11.5, -18]
     ],

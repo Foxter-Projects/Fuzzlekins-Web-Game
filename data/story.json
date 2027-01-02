@@ -171,6 +171,64 @@
       "text": "But when he burps, his mouth is wide open. That is my chance!"
     }
   ],
+  "mottle": [
+    {
+      "who": "Mottle",
+      "text": "You popped my poor Belly! How rude."
+    },
+    {
+      "who": "Pip",
+      "text": "Give back the crystal piece, Mottle!"
+    },
+    {
+      "who": "Mottle",
+      "text": "This one? Or this one? Or THIS one? Hee hee! Catch me if you can!"
+    }
+  ],
+  "mottleDown": [
+    {
+      "who": "Mottle",
+      "text": "No fair! Your light is too bright for my tricks!"
+    },
+    {
+      "who": "Mottle",
+      "text": "Keep your crystal. You will never climb the Twilight Cliffs!"
+    },
+    {
+      "who": "Pip",
+      "text": "He turned green and vanished... and he dropped the third piece!"
+    }
+  ],
+  "piece3": [
+    {
+      "who": "Pip",
+      "text": "Three pieces! It is so warm in my paws. Only two to go."
+    }
+  ],
+  "return3": [
+    {
+      "who": "Elder",
+      "text": "Pip! Is that mud on your nose?"
+    },
+    {
+      "who": "Pip",
+      "text": "And on my ears! But look, I found the third piece!"
+    }
+  ],
+  "restored3": [
+    {
+      "who": "Elder",
+      "text": "More than half of our crystal is home. Look how it shines!"
+    },
+    {
+      "who": "Elder",
+      "text": "The next piece is high up on the Twilight Cliffs, where the wind never sleeps."
+    },
+    {
+      "who": "Elder",
+      "text": "Rest a little first, Pip. You were very brave."
+    }
+  ],
   "intro": [
     {
       "who": "Pip",

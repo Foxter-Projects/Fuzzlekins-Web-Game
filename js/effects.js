@@ -390,6 +390,25 @@ const Effects = {
     return group;
   },
 
+  // Mottle's sticky tongue, one step long with a round tip. Stretch it with reachOut
+  tongue() {
+    const group = new THREE.Group(), pink = new THREE.MeshBasicMaterial({ color: 0xe2678f }), pale = new THREE.MeshBasicMaterial({ color: 0xff9db8 });
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 1).translate(0, 0, 0.5), pink), tip = new THREE.Group();
+    tip.add(new THREE.Mesh(Models.ball(0.27, 1), pale));
+    this.glow('orange', 1.6, tip);
+    group.add(band, tip);
+    return group;
+  },
+  reachOut(tongue, far) {
+    tongue.children[0].scale.z = Math.max(0.01, far);
+    tongue.children[1].position.z = far;
+  },
+  // Mottle or a copy appears or is gone: green and purple smoke
+  trick(at) {
+    this.burst({ x: at.x, y: 1, z: at.z }, 12, { from: this.smoke, color: [0x62b455, 0x35a08c, 0xa06be0], size: 0.34, push: 1.9, life: 0.55, grow: 0.7, spread: 0.5 });
+    this.burst({ x: at.x, y: 1.2, z: at.z }, 8, { color: [0x86ac4e, 0x35a08c, 0xc77dff], size: 0.11, push: 3.2, lift: 2.4, life: 0.6, fall: 6, spread: 0.4 });
+  },
+
   // A green spore in an orange light that says: danger
   spore() {
     if (!this.sporeShape) this.sporeShape = Models.part(16).add(Models.ball(0.2, 1), 0x7dff9a, { rough: 0.16, vary: 0.14 }).add(Models.ball(0.09, 0), 0xe4ffe0, { at: [-0.07, 0.12, 0.07] }).mesh(Models.bright);

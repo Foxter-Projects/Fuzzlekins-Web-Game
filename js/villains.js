@@ -822,6 +822,59 @@ const Villains = {
     else if (t) l.head.rotation.x = -0.3 * t;
   },
 
+  // Mottle: a sly chameleon with a curled crest and tail, and a cloak of leaves.
+  // His copies look the same, but the crystal in their hand does not shine
+  mottle(copy) {
+    const skin = 0x6a5f86, light = 0x84799c, teal = 0x35a08c, green = 0x62b455, cloak = [0x6f9440, 0x4f8a5c, 0x93924a, 0x5a7d38], claw = 0xa79672, { ball, spike, tube } = Models;
+    const j = this.skeleton({ hip: 0.56, neck: 1.2, shoulder: [0.34, 1.08, 0.04], leg: [0.24, 0.52, 0] });
+    j.head.position.z = 0.12;
+    const body = Models.part(221)
+      .add(ball(0.38), skin, { at: [0, 0.18, 0], size: [0.95, 1.2, 0.85], rough: 0.05, vary: 0.12 })
+      .add(ball(0.3, 1), light, { at: [0, 0.12, 0.13], size: [0.9, 1.25, 0.8], rough: 0.04 });
+    const curl = [[0, -0.12, -0.25], [0, -0.3, -0.55], [0.03, -0.3, -0.9], [0.05, -0.08, -1.18]];                  // tail
+    for (let i = 0; i < 8; i++) { const a = -0.4 + i * 0.85, r = 0.36 - i * 0.04; curl.push([0.06, 0.22 + Math.sin(a) * r, -0.92 - Math.cos(a) * r]); }
+    this.chain(body, skin, curl, 0.16, 0.05, { vary: 0.14 });
+    curl.slice(1, 10).forEach(([x, y, z], i) => body.add(ball(0.075, 0), i % 2 ? green : teal, { at: [x + (i % 2 ? 0.07 : -0.07), y + 0.07, z], size: [1, 0.8, 1.1] }));
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) {                                                   // cloak of leaves, open in front
+      const a = 0.85 + i / 8 * (Math.PI * 2 - 1.7), r = 0.36 + row * 0.1;
+      body.add(new THREE.ConeGeometry(0.17, 0.44 + (i % 3) * 0.05, 4), cloak[(i + row) % 4], { at: [Math.sin(a) * r, 0.5 - row * 0.25, Math.cos(a) * r * 0.95 - 0.02], turn: [Math.PI - Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45], size: [1, 1, 0.5], vary: 0.14 });
+    }
+    body.add(new THREE.TorusGeometry(0.28, 0.1, 5, 10), cloak[0], { at: [0, 0.6, 0], turn: [Math.PI / 2, 0, 0], vary: 0.14 })
+      .add(ball(0.07, 0), 0x8a7a4a, { at: [0, 0.56, 0.37] });
+    j.torso.add(body.mesh());
+
+    const head = Models.part(223)
+      .add(ball(0.37), skin, { at: [0, 0.24, 0], size: [1.12, 0.88, 1], rough: 0.05, vary: 0.12 })
+      .add(ball(0.27, 1), skin, { at: [0, 0.15, 0.3], size: [1.18, 0.72, 1], rough: 0.04, vary: 0.12 })
+      .add(new THREE.BoxGeometry(0.26, 0.026, 0.02), 0x1b1528, { at: [0, 0.07, 0.56] });
+    this.chain(head, skin, [[0, 0.36, -0.06], [0, 0.66, -0.2], [0, 0.86, -0.42], [0, 0.88, -0.68], [0, 0.72, -0.8], [0, 0.62, -0.7]], 0.27, 0.05, { vary: 0.14 });
+    [[0.56, 0.1], [0.74, -0.02], [0.92, -0.18], [1.01, -0.4], [1, -0.62]].forEach(([y, z], i) => head.add(spike(0.07, 0.2), i % 2 ? teal : green, { at: [0, y, z], turn: [-0.5 - i * 0.3, 0, 0] }));
+    [-1, 1].forEach(s => {
+      head.add(new THREE.BoxGeometry(0.16, 0.026, 0.02), 0x1b1528, { at: [0.19 * s, 0.1, 0.5], turn: [0, 0.9 * s, 0.35 * s] })
+        .add(ball(0.18, 1), light, { at: [0.3 * s, 0.33, 0.13], rough: 0.05 })                                       // round eyes
+        .add(ball(0.19, 1), green, { at: [0.3 * s, 0.4, 0.1], size: [1.02, 0.6, 1], rough: 0.06, vary: 0.13 })          // sleepy lids
+        .add(ball(0.06, 0), teal, { at: [0.25 * s, 0.56, -0.12] }).add(ball(0.05, 0), green, { at: [0.36 * s, 0.16, 0.2] });
+    });
+    j.head.add(head.mesh());
+    this.eyes(j.head, { x: 0.32, y: 0.3, z: 0.27, size: 0.095, brow: 0x3f8d5a });
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      const arm = Models.part(225 + s), leg = Models.part(228 + s);
+      this.chain(arm, skin, [[0, 0, 0], [0.2 * s, -0.26, -0.02], [0.24 * s, -0.52, 0.16]], 0.1, 0.075, { vary: 0.12 });
+      arm.add(ball(0.1, 1), skin, { at: [0.24 * s, -0.56, 0.2] }).add(ball(0.055, 0), teal, { at: [0.2 * s, -0.2, 0.08] }).add(ball(0.045, 0), green, { at: [0.28 * s, -0.36, 0.13] });
+      [-1, 0, 1].forEach(i => arm.add(spike(0.035, 0.16), claw, { at: [0.24 * s + i * 0.07, -0.65, 0.26], turn: [2.5, 0, 0] }));
+      this.chain(leg, skin, [[0, 0, 0], [0.12 * s, -0.22, 0.12], [0.1 * s, -0.46, 0]], 0.14, 0.09, { vary: 0.12 });
+      leg.add(ball(0.13, 1), skin, { at: [0.1 * s, -0.46, 0.08], size: [1.1, 0.5, 1.5] }).add(ball(0.06, 0), green, { at: [0.15 * s, -0.12, 0.13] });
+      [-1, 0, 1].forEach(i => leg.add(spike(0.045, 0.18), claw, { at: [0.1 * s + i * 0.09, -0.47, 0.28], turn: [1.6, 0, 0] }));
+      j['arm' + n].add(arm.mesh());
+      j['leg' + n].add(leg.mesh());
+    });
+    const gem = Models.part(4).add(new THREE.OctahedronGeometry(0.17), copy ? 0x59607a : 0x9beaff, { at: [0.25, -0.74, 0.3], size: [0.95, 1.7, 0.95], turn: [1.3, 0, 0], vary: 0.16 }).mesh(copy ? Models.solid : Models.bright);
+    j.armLeft.add(gem);
+    if (!copy) Effects.glow('blue', 1.5, j.armLeft).position.set(0.25, -0.74, 0.3);
+    return j.root;
+  },
+  echo() { return this.mottle(true); },
+
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
   puffUp(f, dt) {
     const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
@@ -852,6 +905,8 @@ const Villains = {
     lump:        { rest: [0.06, -0.2, -0.2], ready: [-0.22, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     puff:        { rest: [0.02, -0.5, -0.3], ready: [-0.3, -1.1, -1.1], strike: [0.3, -0.5, -0.5] },
     belly:       { rest: [0.04, -0.15, -0.15], ready: [-0.16, 0.35, 0.35], strike: [0.28, -0.6, -0.6] },
+    mottle:      { rest: [0.14, -1.35, -0.25], ready: [-0.24, -1.7, -0.9], strike: [0.42, -0.7, 0.3] },
+    echo:        { rest: [0.14, -1.35, -0.25], ready: [-0.24, -1.7, -0.9], strike: [0.42, -0.7, 0.3] },
     snag:        { rest: [0.2, -1.1, -0.3], ready: [-0.15, -2.5, -2.3], strike: [0.45, -1.5, -1.4] }
   },
 

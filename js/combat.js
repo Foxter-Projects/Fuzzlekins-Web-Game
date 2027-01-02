@@ -77,7 +77,7 @@ const Combat = {
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
-    this.mistHint = this.bellyHint = this.mimicHint = this.windHint = this.windy = false;
+    this.mistHint = this.copyHint = this.bellyHint = this.mimicHint = this.windHint = this.windy = false;
     this.safe = 1; this.cooldown = 0; this.flashReady = 0; this.held = null;
     this.foes = spawns.map(([type, x, z]) => Enemies.create(type, x, z));
     this.foes.forEach(f => scene.add(f.model));
@@ -137,7 +137,7 @@ const Combat = {
     }
     const first = this.foes[0];
     if (!first) this.foe.textContent = 'All clear';
-    else if (boss) this.foe.textContent = this.foes.length > 1 ? 'Helpers: ' + (this.foes.length - 1) : '';
+    else if (boss) this.foe.textContent = this.foes.length > 1 ? (this.foes.some(f => f.stats.copy) ? 'Copies: ' : 'Helpers: ') + (this.foes.length - 1) : '';
     else if (this.foes.length === 1) {
       const hp = Math.max(0, first.hp);
       this.foe.textContent = first.stats.name + ' ' + '●'.repeat(hp) + '○'.repeat(first.stats.hp - hp);
@@ -232,9 +232,10 @@ const Combat = {
           f.misty = false; f.clear = this.clearTime;
         }
         e.x += dx / d * push; e.z += dz / d * push;
-        this.damage(f, 1, true);
+        if (!f.stats.copy) this.damage(f, 1, true);
       }
     });
+    this.dropCopies();                                  // the light shows who is real, near or far
   },
 
   // flashed: Flash cracks ice armour three times as fast
@@ -253,6 +254,13 @@ const Combat = {
     }
     f.hp -= amount;
     f.awake = true;
+    if (f.stats.copy) {                                 // the wrong one!
+      this.fade(f);
+      this.say('That was only a copy!');
+      return;
+    }
+    if (f.stats.licker && f.hp > 0 && this.foes.some(o => o.stats.copy)) { this.dropCopies(); this.say('You found the real Mottle!'); }
+    if (f.stats.burper && f.hp <= 0) this.bubbles.slice().forEach(s => this.burst(s));
     f.hitTime = 0.1;
     if (f.stats.helpers) this.callHelpers(f);
     Sound.play(f.hp > 0 ? 'hit' : 'poof');
@@ -392,6 +400,7 @@ const Combat = {
     else if (d < 3.5) step(-0.8);
   },
   dropAims(f) {                                         // stunned: nothing is thrown
+    if (f.tongue) { this.scene.remove(f.tongue); f.tongue = null; f.lick = 0; }
     if (f.ray) { this.scene.remove(f.ray); f.ray = null; }
     (f.aims || []).forEach(a => this.scene.remove(a.mark));
     f.aims = [];
@@ -621,6 +630,87 @@ const Combat = {
     Sound.play('popSpore');
   },
 
+  // Mottle: shoots out his long tongue along the orange line. It sticks to Pip and pulls him closer.
+  // His copies do the same, one after the other
+  tongue(f, d, dx, dz, dt) {
+    const e = f.model.position, p = Player.model.position, size = f.stats.size, most = 8.5, out = 0.17, full = 0.55;
+    const boss = this.foes.find(o => o.stats.boss), weak = boss && boss.hp < boss.stats.hp / 3;
+    f.lane.visible = false;
+    if (f.lick > 0) {
+      f.lick -= dt;
+      const t = full - f.lick, far = f.far * (t < out ? t / out : Math.max(0, 1 - (t - out) / (full - out)));
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      f.strike = 0.1;
+      Effects.reachOut(f.tongue, far);
+      const along = dx * f.wayX + dz * f.wayZ, aside = Math.abs(dx * f.wayZ - dz * f.wayX);
+      if (!f.caught && t < out + 0.08 && along > 0 && along < far + 0.75 && aside < 0.6 && this.safe <= 0) {
+        f.caught = true;
+        if (d > 2.2) {                                  // pulled towards him
+          Player.knock(-dx / d, -dz / d);
+          Player.slide.x *= 2.2;
+          Player.slide.z *= 2.2;
+        }
+        this.hurt();
+        return;
+      }
+      if (f.lick <= 0) { this.dropAims(f); f.rest = weak ? 1.5 : 1.9; }
+    } else if (f.windup > 0) {
+      f.windup -= dt;
+      if (f.windup > 0.5) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); f.far = Math.min(most, d + 1); }       // then the aim is fixed
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      const free = this.reach(e, f.wayX, f.wayZ, f.far);
+      if (f.windup > 0) { Effects.drawLine(f.lane, size, free, free >= f.far, 1 - f.windup / f.full); return; }
+      f.far = Math.max(0.1, free - 0.5);
+      f.lick = full;
+      f.caught = false;
+      f.tongue = Effects.tongue();
+      f.tongue.position.set(e.x + f.wayX * 0.5, 1.15, e.z + f.wayZ * 0.5);
+      f.tongue.rotation.y = f.model.rotation.y;
+      Effects.reachOut(f.tongue, 0);
+      this.scene.add(f.tongue);
+      Sound.play('lick');
+    } else if (f.stats.boss && f.hp <= f.stats.hp * 0.8 && (f.copyWait = (f.copyWait || 0) - dt) <= 0 && !this.foes.some(o => o.stats.copy)) {
+      this.makeCopies(f);
+    } else if (f.rest <= 0 && d < most && !this.foes.some(o => o !== f && o.stats.licker && (o.windup > 0 || o.lick > 0))) {
+      f.windup = f.full = weak ? 1.05 : 1.2;
+      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); f.far = Math.min(most, d + 1);
+      Sound.play('hiss');
+    } else {                                            // sneaks around Pip
+      const way = d > 6.5 ? 1 : d < 4 ? -1 : 0, side = Math.sin(f.time * 0.5) > 0 ? 0.6 : -0.6, x = dx / (d || 1), z = dz / (d || 1);
+      e.x += (x * way - z * side) * f.stats.speed * dt;
+      e.z += (z * way + x * side) * f.stats.speed * dt;
+      const arena = this.area.arena, ax = e.x - this.area.center(arena.z), az = e.z - arena.z, far = Math.hypot(ax, az), edge = arena.radius - 2.2;
+      if (far > edge) { const back = Math.min(far - edge, f.stats.speed * 2 * dt); e.x -= ax / far * back; e.z -= az / far * back; }      // stays in the clearing
+    }
+  },
+
+  // Smoke! Now there are three or four Mottles in a ring. Only the real one holds a crystal that shines
+  makeCopies(f) {
+    const { z, radius } = this.area.arena, x = this.area.center(z), count = f.hp > f.stats.hp / 2 ? 3 : 4, start = Math.random() * 6.3, real = Math.floor(Math.random() * count);
+    Effects.trick(f.model.position);
+    for (let i = 0; i < count; i++) {
+      const a = start + i / count * Math.PI * 2, at = [x + Math.sin(a) * (radius - 4), z + Math.cos(a) * (radius - 4)];
+      const one = i === real ? f : this.spawn('echo', ...at);
+      one.model.position.set(at[0], 0, at[1]);
+      one.rest = 1.2 + ((i - real + count) % count) * 0.9;
+      one.time = f.time;
+      Effects.trick(one.model.position);
+    }
+    f.copyWait = 7;
+    Sound.play('trick');
+    if (!this.copyHint) { this.copyHint = true; this.say('Which one is real? Flash removes the copies!'); }
+    this.drawHud();
+  },
+  fade(f) {
+    Effects.trick(f.model.position);
+    this.dropAims(f);
+    this.scene.remove(f.model);
+    this.foes.splice(this.foes.indexOf(f), 1);
+    Sound.play('fake');
+    this.drawHud();
+  },
+  dropCopies() { this.foes.filter(f => f.stats.copy).forEach(f => this.fade(f)); },
+
   // Bog Belly: fills his belly with air, then burps big mud bubbles along the orange arrows
   burp(f, d, dx, dz, step, dt) {
     const e = f.model.position, size = f.model.scale.x, part = f.hp / f.stats.hp;
@@ -779,7 +869,7 @@ const Combat = {
       f.stun -= dt;
       f.dash = 0;
       if (f.warn) f.warn.visible = false;
-      if (f.aims && f.aims.length) this.dropAims(f);
+      if (f.tongue || (f.aims && f.aims.length)) this.dropAims(f);
       f.air = f.high = f.sweep = f.turned = 0;
       if (f.ray) f.ray.visible = false;
       if (f.lanes) { f.lanes.forEach(l => { l.visible = false; }); f.blow = 0; this.windy = false; }
@@ -800,6 +890,9 @@ const Combat = {
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
       this.skate(f, d, dx, dz, dt);
+    } else if (f.stats.licker) {
+      f.model.rotation.z = 0;
+      this.tongue(f, d, dx, dz, dt);
     } else if (f.stats.mimic) {
       f.model.rotation.z = 0;
       this.dazzle(f, d, dx, dz, dt);
@@ -946,6 +1039,7 @@ const Combat = {
     const list = this.foes;
     for (const f of list.slice()) {
       if (this.foes !== list) return;         // the level restarted
+      if (!list.includes(f)) continue;        // a copy that is already gone
       this.move(f, dt);
       if (this.foes === list) Villains.animate(f, dt);
     }
