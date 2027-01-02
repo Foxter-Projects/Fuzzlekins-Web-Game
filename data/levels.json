@@ -414,10 +414,10 @@
     ]
   },
   "9": {
-    "draft": true,
     "name": "Level 9: Muddy Path",
     "place": "marsh",
     "misty": true,
+    "thick": true,
     "length": 66,
     "road": [
       [4, 0],
@@ -472,6 +472,12 @@
       [4.5, -11],
       [4.5, -56]
     ],
-    "enemies": []
+    "enemies": [
+      ["hopper", -1, -23.5],
+      ["hopper", -2, -33],
+      ["hopper", 2, -39],
+      ["hopper", 3, -49],
+      ["hopper", -1, -58]
+    ]
   }
 }

@@ -341,6 +341,14 @@ const Effects = {
     }
   },
 
+  // Mud flies in all directions when a Mudhopper lands
+  splash(x, z, radius) {
+    const at = { x, y: 0.25, z }, mud = [0x94683f, 0x7d5533, 0xa87c50];
+    this.burst(at, 18, { color: mud, size: 0.14, push: 4.2, lift: 4.2, life: 0.65, fall: 12, spread: 0.3 });
+    this.burst(at, 5, { from: this.smoke, color: [0x8d6c48, 0x735539], size: 0.24, push: 2, life: 0.4, grow: 0.7 });
+    this.wave(x, z, radius * 1.1, 0xb98d5e, 0.35);
+  },
+
   // Pieces of ice armour fly off. all: the last piece breaks
   breakIce(f, all) {
     const p = f.model.position, size = f.stats.size;

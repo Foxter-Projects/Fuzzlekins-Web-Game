@@ -106,7 +106,21 @@
     },
     {
       "who": "Elder",
-      "text": "Rest now, Pip. The road to the marsh will open soon."
+      "text": "The north gate will lead you there. Watch your step, Pip."
+    }
+  ],
+  "level9": [
+    {
+      "who": "Pip",
+      "text": "This fog is so thick. I can barely see my own paws!"
+    },
+    {
+      "who": "Pip",
+      "text": "The mud is slow and sticky. I should use the wooden bridges."
+    },
+    {
+      "who": "Pip",
+      "text": "Those lanterns... maybe their light can clear the fog."
     }
   ],
   "intro": [

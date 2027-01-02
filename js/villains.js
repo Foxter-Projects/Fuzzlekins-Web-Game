@@ -581,6 +581,61 @@ const Villains = {
     l.scarf.rotation.y = Math.sin(f.time * 3) * 0.2;
   },
 
+  // Mudhopper: a wide toad with huge back legs, mud on his back and reeds on his head
+  hopper() {
+    const skin = 0x665c80, light = 0x7a6f94, mud = 0x94683f, wet = 0x7d5533, reed = 0x86b04e, { ball, spike, tube } = Models;
+    const j = this.skeleton({ hip: 0.42, neck: 0.56, shoulder: [0.36, 0.42, 0.34], leg: [0.5, 0.36, -0.2] });
+    j.head.position.z = 0.34;
+    const body = Models.part(171)
+      .add(ball(0.56), skin, { at: [0, 0.06, -0.1], size: [1.12, 0.86, 1.15], rough: 0.05, vary: 0.12 })
+      .add(ball(0.42, 1), light, { at: [0, -0.06, 0.22], size: [1.15, 0.8, 0.9], rough: 0.05 })
+      .add(ball(0.44, 1), mud, { at: [0, 0.34, -0.26], size: [1.1, 0.55, 1.15], rough: 0.14, vary: 0.12 });                 // wet mud on his back
+    [[0.42, 0.14, -0.2], [-0.44, 0.12, -0.34], [0.3, 0.1, -0.58], [-0.24, 0.12, -0.62], [-0.46, 0.16, 0.02]].forEach(([x, y, z], i) =>
+      body.add(tube(0.07, 0.045, 0.34 + (i % 2) * 0.1, 5), i % 2 ? mud : wet, { at: [x, y, z], turn: [z * 0.5, 0, x * 0.7] }));
+    [[0.3, 0.42, 0.02], [-0.3, 0.42, -0.02], [0.2, 0.4, -0.55], [-0.18, 0.42, -0.5], [0, 0.56, -0.2]].forEach(([x, y, z]) => body.add(ball(0.075, 0), light, { at: [x, y, z] }));
+    j.torso.add(body.mesh());
+
+    const head = Models.part(173)
+      .add(ball(0.44), skin, { at: [0, 0.14, 0.06], size: [1.3, 0.8, 0.98], rough: 0.05, vary: 0.12 })
+      .add(new THREE.BoxGeometry(0.34, 0.026, 0.02), 0x1b1528, { at: [0.17, 0.06, 0.45], turn: [0, 0.42, 0.14] })
+      .add(new THREE.BoxGeometry(0.34, 0.026, 0.02), 0x1b1528, { at: [-0.17, 0.06, 0.45], turn: [0, -0.42, -0.14] });
+    [-1, 1].forEach(s => {
+      head.add(ball(0.19, 1), light, { at: [0.3 * s, 0.4, 0.12], rough: 0.05 })                                              // bulging eyes
+        .add(ball(0.026, 0), 0x241c33, { at: [0.07 * s, 0.2, 0.48] });
+      const x = 0.15 * s;
+      head.add(tube(0.02, 0.028, 0.5, 4), reed, { at: [x * 1.25, 0.66, -0.06], turn: [-0.1, 0, -0.3 * s] })
+        .add(tube(0.06, 0.06, 0.2, 5), 0xa07a48, { at: [x * 1.85, 0.96, -0.1], turn: [-0.1, 0, -0.3 * s] })
+        .add(spike(0.045, 0.36), reed, { at: [x * 0.6, 0.58, -0.04], turn: [-0.2, 0, 0.35 * s] })
+        .add(spike(0.045, 0.34), 0x9cc45a, { at: [x * 2, 0.56, -0.04], turn: [-0.1, 0, -0.75 * s] });
+    });
+    j.head.add(head.mesh());
+    this.eyes(j.head, { x: 0.31, y: 0.41, z: 0.25, size: 0.115, brow: 0x4a4064 });
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      const arm = Models.part(175 + s), leg = Models.part(178 + s);
+      this.chain(arm, skin, [[0, 0, 0], [0.1 * s, -0.2, 0.06], [0.08 * s, -0.38, 0.08]], 0.12, 0.09, { vary: 0.12 });
+      arm.add(ball(0.11, 1), mud, { at: [0.08 * s, -0.32, 0.08], size: [1.05, 0.7, 1.05], rough: 0.15 });
+      [-1, 0, 1].forEach(i => arm.add(ball(0.06, 0), skin, { at: [0.08 * s + i * 0.09, -0.4, 0.2], size: [0.8, 0.5, 1.5] }));
+      leg.add(ball(0.3, 1), skin, { at: [0.06 * s, 0, 0], size: [0.85, 1.05, 1.15], rough: 0.06, vary: 0.12 })
+        .add(ball(0.2, 1), mud, { at: [0.1 * s, 0.17, -0.02], size: [0.95, 0.6, 1.1], rough: 0.14 })
+        .add(tube(0.1, 0.12, 0.3, 5), skin, { at: [0.1 * s, -0.2, -0.06] })
+        .add(ball(0.17, 1), mud, { at: [0.14 * s, -0.31, 0.12], size: [1, 0.4, 1.7], rough: 0.1 });
+      [-1, 0, 1].forEach(i => leg.add(ball(0.07, 0), mud, { at: [0.14 * s + i * 0.12, -0.33, 0.38], size: [0.8, 0.5, 1.5] }));
+      j['arm' + n].add(arm.mesh());
+      j['leg' + n].add(leg.mesh());
+    });
+    return j.root;
+  },
+
+  // Crouches low, stretches out in the air and is squashed flat for a moment when he lands
+  leap(f) {
+    const l = f.limbs, size = f.model.scale.x, crouch = f.windup > 0 ? 1 - f.windup / f.full : 0;
+    f.model.position.y = f.high || 0;
+    const tall = f.air > 0 ? 1.18 : f.flat > 0 ? 0.62 : 1 - crouch * 0.3 + Math.sin(f.time * 2.6) * 0.03;
+    f.model.scale.y = size * (f.hitTime > 0 ? 0.8 : tall);
+    l.legLeft.rotation.x = l.legRight.rotation.x = f.air > 0 ? 1.15 : 0;
+    l.armLeft.rotation.x = l.armRight.rotation.x = f.air > 0 ? -1.2 : 0;
+  },
+
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
   puffUp(f, dt) {
     const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
@@ -604,6 +659,7 @@ const Villains = {
     skitter:     { rest: [0.25, 0.5, 0.5], ready: [-0.3, 0.9, 0.9], strike: [0.75, 1.1, 1.1] },
     spitter:     { rest: [0.04, -0.7, -0.7], ready: [-0.28, -1.5, -1.5], strike: [0.5, 0.2, 0.2] },
     wisp:        { rest: [0.12, -0.9, -0.9], ready: [-0.35, -2.3, -2.3], strike: [0.7, -1.5, -1.5] },
+    hopper:      { rest: [0, 0, 0], ready: [-0.12, 0, 0], strike: [0.1, 0, 0] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     lump:        { rest: [0.06, -0.2, -0.2], ready: [-0.22, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     puff:        { rest: [0.02, -0.5, -0.3], ready: [-0.3, -1.1, -1.1], strike: [0.3, -0.5, -0.5] },
@@ -648,5 +704,6 @@ const Villains = {
     if (l.scarf) this.bluster(f, dt);
     if (f.limbs.cloud) this.drift(f, dt);
     f.model.scale.y = f.model.scale.x * (f.hitTime > 0 ? 0.82 : 1);  // squashes when hit
+    if (f.stats.hopper) this.leap(f);
   }
 };

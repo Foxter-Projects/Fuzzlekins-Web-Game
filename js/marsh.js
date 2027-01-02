@@ -36,6 +36,20 @@ const Marsh = {
   mud: { deep: 0x5c4634, pale: 0x7a5d44, rim: 0x94805a, y: 0.055, cell: 0.65 },
   water: { deep: 0x2c6a66, pale: 0x4d978a, rim: 0x8fc0a0, y: 0.05 },
 
+  // Mud left behind by a Mudhopper
+  splat() {
+    if (!this.splatShape) {
+      const p = Models.part(167), edge = i => { const a = i / 14 * Math.PI * 2, r = 1 + Math.sin(i * 2.7) * 0.14; return [Math.sin(a) * r, Math.cos(a) * r]; };
+      for (let i = 0; i < 14; i++) {
+        const [x1, z1] = edge(i), [x2, z2] = edge((i + 1) % 14), geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, x1, 0, z1, x2, 0, z2], 3));
+        p.add(geo, i % 2 ? 0x6b4f38 : 0x7d5d42, { vary: 0.1 });
+      }
+      this.splatShape = p.mesh(Scenery.stuff);
+    }
+    return this.splatShape.clone();
+  },
+
   // Boards along a line of points, with posts beside them
   planks(line) {
     const p = Models.part(151), shades = [0x9a7148, 0x86603c, 0xab8458, 0x7a5636];

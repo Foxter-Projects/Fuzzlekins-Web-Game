@@ -179,7 +179,7 @@
       : level.beam ? 'Spark the mirrors to guide the light'
       : level.beams ? `Guide the light to the crystals: ${lit} / ${all}`
       : level.spots ? `Push the ice blocks onto the marks: ${lit} / ${all}`
-      : `Spark the lanterns: ${lit} / ${all}`);
+      : `Spark the lanterns${level.thick ? ' to clear the fog' : ''}: ${lit} / ${all}`);
     };
     Forest.build(level, count);
     scene = Forest.scene;

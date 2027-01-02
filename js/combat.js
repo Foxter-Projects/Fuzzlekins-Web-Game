@@ -165,7 +165,7 @@ const Combat = {
     const nearest = (list, range) => list
       .filter(v => p.distanceTo(v) < range && (!this.area.clear || this.area.clear(p, v)))
       .sort((a, b) => p.distanceTo(a) - p.distanceTo(b))[0];
-    return nearest(this.foes.filter(f => !f.shielded && !f.misty).map(f => f.model.position), 9) ||
+    return nearest(this.foes.filter(f => !f.shielded && !f.misty && !(f.air > 0)).map(f => f.model.position), 9) ||
       nearest(this.targets().map(t => t.position), 8);
   },
 
@@ -513,6 +513,50 @@ const Combat = {
     }
   },
 
+  // Mudhopper: croaks and crouches, then jumps onto the orange circle. Nothing can hit him in the air
+  hop(f, d, dx, dz, dt) {
+    const e = f.model.position, fly = 0.7, reach = 1.35, p = Player.model.position;
+    f.flat = (f.flat || 0) - dt;
+    if (f.air > 0) {
+      f.air -= dt;
+      const t = Math.min(1, 1 - f.air / fly), to = f.aims[0].mark.position;
+      e.x = f.fromX + (to.x - f.fromX) * t;
+      e.z = f.fromZ + (to.z - f.fromZ) * t;
+      f.high = Math.sin(t * Math.PI) * 2.7;
+      f.model.rotation.y = Math.atan2(to.x - f.fromX, to.z - f.fromZ);
+      Effects.fillMark(f.aims[0].mark, 0.55 + t * 0.45);
+      if (f.air > 0) return;
+      f.high = f.air = 0;
+      f.flat = 0.25;
+      f.rest = 1.9;
+      this.dropAims(f);
+      Effects.splash(e.x, e.z, reach);
+      Sound.play('splash');
+      if (this.area.addSplat) this.area.addSplat(e.x, e.z, reach);
+      if (Math.hypot(p.x - e.x, p.z - e.z) < reach && this.safe <= 0) this.hurt();
+    } else if (f.windup > 0) {
+      f.windup -= dt;
+      const mark = f.aims[0].mark;
+      if (f.windup > 0.3) {                             // the circle follows Pip, but never farther than he can jump
+        const far = Math.min(d, 5.5) / (d || 1);
+        mark.position.set(e.x + dx * far, 0.12, e.z + dz * far);
+      }
+      Effects.fillMark(mark, (1 - Math.max(0, f.windup) / f.full) * 0.55);
+      if (f.windup > 0) return;
+      f.air = fly;
+      f.fromX = e.x; f.fromZ = e.z;
+      Sound.play('hop');
+    } else if (f.rest <= 0 && !this.foes.some(o => o !== f && o.stats.hopper && (o.windup > 0 || o.air > 0))) {
+      f.windup = f.full = 0.85;
+      this.dropAims(f);
+      const mark = Effects.mark(reach);
+      mark.position.set(e.x, 0.12, e.z);
+      this.scene.add(mark);
+      f.aims = [{ mark }];
+      Sound.play('croak');
+    }
+  },
+
   // Trees, rocks and ice stop everything enemies throw
   stopped(x, z) {
     return !!((this.area.inTrees && this.area.inTrees(x, z)) || (this.area.inIce && this.area.inIce(x, z)) ||
@@ -543,6 +587,7 @@ const Combat = {
       f.dash = 0;
       if (f.warn) f.warn.visible = false;
       if (f.aims && f.aims.length) this.dropAims(f);
+      f.air = f.high = 0;
       if (f.lanes) { f.lanes.forEach(l => { l.visible = false; }); f.blow = 0; this.windy = false; }
       if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
@@ -559,6 +604,10 @@ const Combat = {
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
       this.skate(f, d, dx, dz, dt);
+    } else if (f.stats.hopper) {
+      f.model.rotation.z = 0;
+      this.hop(f, d, dx, dz, dt);
+      if (f.air > 0) { this.area.clamp(e, false); return; }        // jumps over everything
     } else if (f.stats.misty) {
       f.model.rotation.z = 0;
       this.haunt(f, d, dx, dz, dt);
@@ -731,7 +780,7 @@ const Combat = {
       Effects.fly(b.mesh, dt);
       b.life -= dt;
       const near = (v, size = 1) => Math.hypot(at.x - v.x, at.z - v.z) < 0.7 * Math.max(1, size);
-      const foe = this.foes.find(f => !f.misty && near(f.model.position, f.stats.size));
+      const foe = this.foes.find(f => !f.misty && !(f.air > 0) && near(f.model.position, f.stats.size));
       const mist = !foe && !b.misted && this.foes.find(f => f.misty && near(f.model.position, f.stats.size));
       if (mist) {                                       // flies straight through the cloud
         b.misted = true;

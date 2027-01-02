@@ -4,7 +4,7 @@ const Forest = {
     const scene = new THREE.Scene();
     const marsh = level.place === 'marsh' ? Marsh.look : null;
     const lake = !!level.ice, night = marsh ? marsh.night : level.misty ? 0x30496b : lake ? 0x162a47 : 0x121a30;
-    scene.background = new THREE.Color(night);
+    scene.background = this.sky = new THREE.Color(night);
     scene.fog = marsh ? new THREE.Fog(night, ...marsh.fog) : new THREE.Fog(night, level.misty ? 18 : 22, 42);
     scene.add(marsh ? new THREE.HemisphereLight(marsh.sky, marsh.below, marsh.light) : new THREE.HemisphereLight(0xaec4ff, 0x3a3860, 0.85));
 
@@ -34,6 +34,9 @@ const Forest = {
     Player.slide.x = Player.slide.z = Player.shove = 0;
     this.marsh = !!marsh;
     this.knots = null;
+    this.splats = [];
+    this.haze = level.thick ? { fog: scene.fog, clear: [...marsh.fog, new THREE.Color(night)], now: 0, goal: 0 } : null;      // thick fog that the lanterns clear
+    if (this.haze) this.liftFog(0);
     this.mud = level.mud || null;           // muddy parts: [[south, north], ...]
     this.puddles = (level.puddles || []).map(([x, z, r]) => [x + this.center(z), z, r]);
     this.planks = (level.planks || []).map(line => line.map(([x, z]) => [x + this.center(z), z]));      // wooden paths over the mud
@@ -205,6 +208,7 @@ const Forest = {
     glow.position.set(lantern.position.x, 2.2, lantern.position.z);
     this.scene.add(glow);
     const lit = this.lanterns.filter(l => l.lit).length;
+    if (this.haze) this.haze.goal = lit / this.lanterns.length;
     if (lit === this.lanterns.length) this.unlock();
     this.onProgress(lit, this.lanterns.length);
   },
@@ -247,7 +251,30 @@ const Forest = {
       return Math.hypot(x - x1 - dx * t, z - z1 - dz * t) < 0.95;
     }));
   },
-  inMud(x, z) { return !!this.mud && this.mudDepth(x, z) > 0.1 && !this.onPlank(x, z); },
+  inMud(x, z) {
+    if (!this.mud || this.onPlank(x, z)) return false;
+    return this.mudDepth(x, z) > 0.1 || this.splats.some(s => Math.hypot(x - s.x, z - s.z) < s.r);
+  },
+  // A puddle that dries up after a while
+  addSplat(x, z, r) {
+    if (!this.mud) return;
+    const mesh = Marsh.splat();
+    mesh.position.set(x, 0.075 + this.splats.length * 0.002, z);
+    mesh.scale.set(0.01, 1, 0.01);
+    this.scene.add(mesh);
+    this.splats.push({ x, z, r, mesh, time: 7 });
+    if (this.splats.length > 8) this.scene.remove(this.splats.shift().mesh);
+  },
+  drySplats(dt) {
+    this.splats = this.splats.filter(s => {
+      s.time -= dt;
+      const size = s.r * 1.08 * Math.max(0.01, Math.min(1, (7 - s.time) * 8, s.time));
+      s.mesh.scale.set(size, 1, size);
+      if (s.time > 0) return true;
+      this.scene.remove(s.mesh);
+      return false;
+    });
+  },
 
   onIce(x, z) { return !!this.ice && this.iceDepth(x, z) > 0; },
 
@@ -417,7 +444,8 @@ const Forest = {
   // Flames, and sparkles that drift along the beam
   animate(dt, time) {
     if (!Dialogue.open) this.slideBlocks(dt);
-    if (this.marsh) Marsh.live(dt, this);
+    if (this.marsh) { Marsh.live(dt, this); this.drySplats(dt); }
+    if (this.haze && this.haze.now < this.haze.goal) this.liftFog(Math.min(this.haze.goal, this.haze.now + dt * 0.3));
     this.lanterns.forEach(l => { if (l.flame) Effects.burn(l.flame, dt); });
     this.spots.forEach((s, i) => {
       const gem = s.mark.userData.gem;
@@ -512,6 +540,16 @@ const Forest = {
       }
     }
     return r[r.length - 1][1];
+  },
+
+  // 0 = Pip sees only a few steps, 1 = normal
+  liftFog(t) {
+    const { fog, clear: [near, far, night] } = this.haze;
+    this.haze.now = t;
+    fog.near = 18.5 + (near - 18.5) * t;
+    fog.far = 25 + (far - 25) * t * t;
+    fog.color.set(0x6d9a90).lerp(night, t);
+    this.sky.copy(fog.color);
   },
 
   // Middle of the gravel. Usually the middle of the road, but it curves to the ends of the wooden bridges
