@@ -13,6 +13,20 @@
       "text": "Something is skating out there. When I see orange arrows, I must step aside!"
     }
   ],
+  "level6": [
+    {
+      "who": "Pip",
+      "text": "Snowballs! The Snowspitters are guarding the crossing."
+    },
+    {
+      "who": "Pip",
+      "text": "An orange circle shows where a snowball will land. I must get out of it!"
+    },
+    {
+      "who": "Pip",
+      "text": "Ice blocks stop snowballs. I can hide behind them, then push them onto the glowing marks."
+    }
+  ],
   "intro": [
     {
       "who": "Pip",
