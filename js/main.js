@@ -51,6 +51,7 @@
 
   let scene = village;
   let hasWand = false, busy = false, complete = false, current = 1;
+  let leaving = 0;                    // seconds until the next level loads, while Pip walks on
   let checkpoint = 0;                 // level 4: 1 = Stump Hulk, 2 = Snag
   let blockHint = false;              // told the player how to push
   let carrying = false;               // Pip has a piece to bring to the Elder
@@ -165,7 +166,8 @@
     Player.model.position.set(Forest.center(startZ), 0, startZ);
     Player.model.rotation.y = Math.PI;
     target.copy(Player.model.position);
-    complete = false;
+    complete = Forest.leaving = false;
+    leaving = 0;
     again.hidden = true;
     el('hint').hidden = true;
     el('reset').hidden = !Forest.blocks.length;
@@ -255,11 +257,11 @@
   addEventListener('keydown', e => {
     if (e.key.toLowerCase() === 'e' && !talk.hidden && !Dialogue.open) talkToElder();
   });
-  // after a level: play the next one, or replay the last one
+  // in the village: open the map. After the newest level: play it again
   again.addEventListener('click', () => {
     again.blur();
     if (scene === village) Menu.show('map');
-    else goTo(levels[current + 1] ? current + 1 : current);
+    else goTo(current);
   });
 
   Menu.init({
@@ -302,6 +304,9 @@
     else if (Menu.stack.length > 1) Menu.back();
   });
 
+  // A finished level: Pip walks on up the middle of the road by himself
+  const walkOn = me => ({ x: Math.max(-0.5, Math.min(0.5, Forest.center(me.z) - me.x)), z: -0.75 });
+
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
@@ -310,7 +315,7 @@
     const inVillage = scene === village;
     const frozen = busy || complete || Dialogue.open;
     if (frozen || Combat.rooted > 0) Player.slide.x = Player.slide.z = 0;
-    Player.update(dt, frozen || Combat.rooted > 0 ? { x: 0, z: 0 } : Controls.read());
+    Player.update(dt, Forest.leaving && !inVillage ? walkOn(me) : frozen || Combat.rooted > 0 ? { x: 0, z: 0 } : Controls.read());
     if (!busy) Combat.update(dt);
 
     talk.hidden = !inVillage || frozen || Combat.active || me.distanceTo(elder) > 2.4;
@@ -349,9 +354,11 @@
       const more = levels[current + 1];
       if (more) Save.set({ at: current + 1, reached: Math.max(current + 1, Save.data.reached) });
       setQuest(`Level ${current} complete!` + (more ? '' : ` Level ${current + 1} comes next.`));
-      again.textContent = more ? `Play level ${current + 1}` : 'Play again';
-      again.hidden = false;
+      if (more) { leaving = 2; Forest.leaving = true; }
+      else { again.textContent = 'Play again'; again.hidden = false; }
     }
+
+    if (leaving > 0 && !busy && (leaving -= dt) <= 0) goTo(current + 1);
 
     if (!inVillage) Forest.animate(dt, clock.elapsedTime);
     Effects.update(dt, scene);
@@ -361,7 +368,9 @@
       Combat.say('Walk into the ice block to push it');
     }
 
-    target.lerp(me, 1 - Math.pow(0.002, dt));
+    const focus = me.clone();               // the camera stays behind when Pip leaves the level
+    if (!inVillage && Forest.leaving) focus.z = Math.max(me.z, Forest.goal - 4);
+    target.lerp(focus, 1 - Math.pow(0.002, dt));
     camera.position.copy(target).add(offset);
     camera.lookAt(target.x, 0.8, target.z - 1);
     Effects.moveCamera(camera);

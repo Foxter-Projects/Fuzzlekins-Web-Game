@@ -60,8 +60,11 @@ button { font-family: inherit; font-weight: bold; border: 0; border-radius: 24px
 /* Swapped controls: combat on the left, movement on the right */
 .swapped #attack, .swapped #talk { right: auto; left: 24px; }
 .swapped #stick { left: 75%; }
-#again { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); margin-left: -100px;
-  width: 200px; height: 50px; padding-top: 4px; font-size: 18px; }
+#again { position: fixed; left: 50%; bottom: calc(184px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  min-width: 160px; padding: 14px 28px; font-size: 19px; background: #ffc766; color: #2a1c10;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .45); }
+#again:active { transform: translateX(-50%) scale(.96); }
+@media (max-height: 520px) { #again { bottom: calc(20px + env(safe-area-inset-bottom)); } }
 #fade { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center;
   background: #05070f; color: #ffc766; font-size: 26px; font-weight: bold; opacity: 0;
   pointer-events: none; transition: opacity .6s; }

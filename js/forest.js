@@ -368,7 +368,7 @@ const Forest = {
 
   clamp(p) {
     const south = this.locked ? this.arena.z + this.arena.radius : 4;
-    p.z = Math.max(this.open ? this.goal - 5 : this.goal + 1, Math.min(south, p.z));
+    p.z = Math.max(this.leaving ? this.goal - 20 : this.open ? this.goal - 5 : this.goal + 1, Math.min(south, p.z));
     const w = this.width(p.z), middle = this.center(p.z);
     p.x = Math.max(middle - w, Math.min(middle + w, p.x));
   }
