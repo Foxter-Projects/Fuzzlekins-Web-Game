@@ -6,6 +6,7 @@
 <title>Fuzzlekins</title>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/menu.css">
+<link rel="preload" as="image" href="assets/images/button-spark.png">
 <link rel="icon" href="assets/images/icon-crystal.png">
 </head>
 <body>
@@ -14,7 +15,7 @@
   <div id="quest" hidden></div>
   <div id="arrow" hidden>▲</div>
   <button id="talk" hidden>Talk</button>
-  <button id="attack" hidden>Spark</button>
+  <button id="attack" aria-label="Spark" hidden></button>
   <div id="hud" hidden><div id="hearts"></div><div id="foe"></div></div>
   <div id="boss" hidden><span id="boss-name"></span><div id="boss-bar"><div id="boss-fill"></div></div></div>
   <div id="message" hidden></div>
@@ -83,8 +84,8 @@
       <h2>How to Play</h2>
       <ul class="help-list">
         <li><b>Walk:</b> drag on one half of the screen.</li>
-        <li><b>Spark:</b> tap the button. The white ring shows what you will hit.</li>
-        <li><b>Flash:</b> hold the button until it glows, then let go to stun enemies nearby.</li>
+        <li><b>Spark:</b> tap the wand button. The white ring shows what you will hit.</li>
+        <li><b>Flash:</b> hold the wand button until it glows brightly, then let go to stun enemies nearby.</li>
         <li><b>Orange circles:</b> danger! Step out before they strike.</li>
         <li><b>Orange arrows:</b> a Frost Skitter will dash that way. Step aside!</li>
         <li><b>Orange dots:</b> a snowball is coming! Get out of the circle, or hide behind an ice block.</li>

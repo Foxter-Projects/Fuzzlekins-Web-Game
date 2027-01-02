@@ -42,9 +42,13 @@ button { font-family: inherit; font-weight: bold; border: 0; border-radius: 24px
   padding: 8px 18px; background: rgba(20, 26, 50, .85); color: #fff4dc; }
 
 #attack { position: fixed; right: 24px; bottom: calc(60px + env(safe-area-inset-bottom));
-  width: 92px; height: 92px; border-radius: 50%; font-size: 19px; background: #8fe4ff; color: #10243a;
-  touch-action: none; }
-#attack.charged { background: #fff; box-shadow: 0 0 24px 8px #8fe4ff; }
+  width: 92px; height: 92px; padding: 0; border-radius: 50%; touch-action: none;
+  background: url("../assets/images/button-spark.png") center / contain no-repeat;
+  transition: transform .1s, filter .2s, box-shadow .2s; }
+#attack:active { transform: scale(.93); }
+#attack.waiting { filter: brightness(.68) saturate(.7); }              /* Flash is recharging */
+#attack.charging { filter: brightness(1.25); box-shadow: 0 0 16px 4px #8fe4ff; transition-duration: .1s, .5s, .5s; }
+#attack.charged { filter: brightness(1.4); box-shadow: 0 0 26px 12px #c9f3ff; }
 #hud { position: fixed; left: 16px; right: 16px; top: calc(100px + env(safe-area-inset-top));
   display: flex; justify-content: space-between; align-items: center; pointer-events: none;
   text-shadow: 0 2px 4px #000; }

@@ -495,8 +495,8 @@ const Combat = {
     const ready = this.held >= this.holdTime && this.flashReady <= 0;
     if (ready && !this.button.classList.contains('charged')) Sound.play('ready');
     this.button.classList.toggle('charged', ready);
-    this.button.textContent = ready ? 'Flash!' : 'Spark';
-    this.button.style.opacity = this.flashReady > 0 ? 0.75 : 1;
+    this.button.classList.toggle('charging', !ready && this.held > 0.12 && this.flashReady <= 0);
+    this.button.classList.toggle('waiting', this.flashReady > 0);
 
     this.slamRing.visible = this.slamEdge.visible = false;
     const list = this.foes;
