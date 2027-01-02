@@ -32,14 +32,16 @@ const Forest = {
     this.islands = (level.snow || []).map(([x, z, r]) => [x + this.center(z), z, r]);
     Player.slide.x = Player.slide.z = 0;
 
-    const land = Scenery.ground(90, length + 44, 0xc3d1ea, 2.5);
-    land.position.z = -length / 2;
+    // the road, snow and trees go on past where Pip can walk, so the player never sees them end
+    const from = 18, to = -length - 34;
+    const land = Scenery.ground(90, from - to + 16, 0xc3d1ea, 2.5);
+    land.position.z = (from + to) / 2;
     scene.add(land);
     if (this.ice) {
       const middle = this.center(-length / 2);
       Scenery.ice(scene, [middle - 26, middle + 26], [-length - 12, 8], (x, z) => this.iceDepth(x, z));
     }
-    Scenery.gravel(scene, this.roadSides(), [-length - 12, 8], (x, z) => {
+    Scenery.gravel(scene, this.roadSides(), [to, from], (x, z) => {
       if (this.ice && (this.iceDepth(x, z) > -0.3 || this.islands.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 1))) return -9;
       const road = 1.3 - Math.abs(x - this.center(z)) / Math.hypot(1, this.slope(z));
       return this.room ? Math.max(road, this.room.radius - 1.5 - Math.hypot(x - this.center(this.room.z), z - this.room.z)) : road;
@@ -48,7 +50,7 @@ const Forest = {
     // walls of trees on both sides, drawn together so phones stay fast
     const wallTrees = [], heaps = [], dry = (x, z) => !this.ice || this.iceDepth(x, z) < -0.6;
     const plant = (x, z, size) => { if (dry(x, z)) wallTrees.push([x, z, size]); };
-    for (let z = 9, i = 0; z > -length - 12; z -= 1.6, i++) {
+    for (let z = from, i = 0; z > to; z -= 1.6, i++) {
       const middle = this.center(z), edge = this.width(z);
       [-1, 1].forEach(side => {
         if (!dry(middle + side * (edge + 1.1), z)) heaps.push([middle + side * (edge + 0.9), z, 0.9 + (i % 3) * 0.15]);      // open lake

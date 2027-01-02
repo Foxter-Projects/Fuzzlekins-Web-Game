@@ -52,9 +52,20 @@ const Controls = {
     const end = e => { if (e.pointerId === id) reset(); };
     area.addEventListener('pointerup', end);
     area.addEventListener('pointercancel', end);
+    this.stopZoom(area);
     addEventListener('keydown', e => { this.keys[e.key.toLowerCase()] = true; hint.hidden = true; });
     addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
     addEventListener('blur', () => { this.keys = {}; reset(); });
+  },
+  // Safari on iPhone zooms the page on fast taps or two fingers, so switch that off
+  stopZoom(area) {
+    const stop = e => { if (e.cancelable) e.preventDefault(); };
+    const hard = { passive: false };      // lets us cancel Safari's own gestures
+    [area, document.getElementById('attack')].forEach(part =>
+      ['touchstart', 'touchmove', 'touchend'].forEach(type => part.addEventListener(type, stop, hard)));
+    ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(type => document.addEventListener(type, stop, hard));
+    document.addEventListener('touchstart', e => { if (e.touches.length > 1) stop(e); }, hard);
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1) stop(e); }, hard);
   },
   read() {
     const k = this.keys;
