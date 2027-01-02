@@ -5,6 +5,7 @@ const Combat = {
   holdTime: 0.6,      // seconds to charge a Flash
   flashWait: 4,       // Flash recharge in seconds
   flashRadius: 4,
+  clearTime: 4,       // seconds a Mist Wisp stays without its cloud
   foes: [],
   bolts: [],
   shots: [],          // pinecones fired by enemies
@@ -68,6 +69,7 @@ const Combat = {
     this.hud.hidden = false;
     this.button.hidden = false;
     this.health = this.maxHearts;
+    this.mistHint = false;
     this.safe = 1; this.cooldown = 0; this.flashReady = 0; this.held = null;
     this.foes = spawns.map(([type, x, z]) => Enemies.create(type, x, z));
     this.foes.forEach(f => scene.add(f.model));
@@ -153,7 +155,7 @@ const Combat = {
     const nearest = (list, range) => list
       .filter(v => p.distanceTo(v) < range && (!this.area.clear || this.area.clear(p, v)))
       .sort((a, b) => p.distanceTo(a) - p.distanceTo(b))[0];
-    return nearest(this.foes.filter(f => !f.shielded).map(f => f.model.position), 9) ||
+    return nearest(this.foes.filter(f => !f.shielded && !f.misty).map(f => f.model.position), 9) ||
       nearest(this.targets().map(t => t.position), 8);
   },
 
@@ -162,12 +164,18 @@ const Combat = {
     return this.area.targets ? this.area.targets() : [];
   },
 
+  // Nothing else to aim at: the Spark flies at a Mist Wisp, but only goes through its cloud
+  nearMist() {
+    const p = Player.model.position, f = this.foes.find(o => o.misty && p.distanceTo(o.model.position) < 7);
+    return f && f.model.position;
+  },
+
   spark() {
     if (this.cooldown > 0) return;
     this.cooldown = 0.4;
     Sound.play('spark');
     Player.castTime = 0.18;
-    const pip = Player.model, t = this.aim();
+    const pip = Player.model, t = this.aim() || this.nearMist();
     const dir = new THREE.Vector3(Math.sin(pip.rotation.y), 0, Math.cos(pip.rotation.y));
     if (t) {
       dir.set(t.x - pip.position.x, 0, t.z - pip.position.z).normalize();
@@ -192,6 +200,10 @@ const Combat = {
       if (d < this.flashRadius) {
         const push = f.stats.boss ? 0.4 : 1.5;        // bosses shake it off sooner
         f.stun = f.stats.boss ? 1 : 2; f.windup = 0;
+        if (f.stats.misty) {                          // the cloud is gone for a while
+          if (f.misty) { Effects.blowMist(e); Sound.play('mistAway'); }
+          f.misty = false; f.clear = this.clearTime;
+        }
         e.x += dx / d * push; e.z += dz / d * push;
         this.damage(f, 1);
       }
@@ -200,6 +212,7 @@ const Combat = {
 
   damage(f, amount) {
     if (f.shielded) { Sound.play('blocked'); return; }
+    if (f.misty) return;
     f.hp -= amount;
     f.awake = true;
     f.hitTime = 0.1;
@@ -331,6 +344,40 @@ const Combat = {
     }
   },
 
+  // Mist Wisp: floats around Pip, glows orange, then swoops to the circle
+  haunt(f, d, dx, dz, dt) {
+    const e = f.model.position, size = f.stats.size;
+    f.lane.visible = f.warn.visible = false;
+    if (f.dash > 0) {
+      f.dash -= dt;
+      f.strike = 0.1;
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      e.x += f.wayX * 9 * dt;
+      e.z += f.wayZ * 9 * dt;
+      if (d < 0.95 && this.safe <= 0) this.hurt();
+      if (f.dash <= 0) f.rest = 2.2;
+    } else if (f.windup > 0) {
+      f.windup -= dt;
+      if (f.windup > 0.45) { f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); f.far = d; }       // then the aim is fixed
+      f.model.rotation.y = Math.atan2(f.wayX, f.wayZ);
+      if (f.windup <= 0) { f.dash = f.far / 9; Sound.play('swoop'); return; }
+      f.warn.visible = true;
+      f.warn.scale.setScalar(2.6 + (1 - f.windup / f.full) * 1.6);
+      const free = this.reach(e, f.wayX, f.wayZ, f.far);
+      Effects.drawLine(f.lane, size, free, free >= f.far, 1 - f.windup / f.full);
+    } else if (d < 6 && f.rest <= 0 && !this.foes.some(o => o !== f && o.stats.misty && (o.windup > 0 || o.dash > 0))) {
+      f.windup = f.full = 1.1;
+      f.wayX = dx / (d || 1); f.wayZ = dz / (d || 1); f.far = d;
+      Sound.play('moan');
+    } else {                               // floats in a slow circle around Pip
+      const way = d > 5 ? 1 : d < 3.4 ? -1 : 0, x = dx / (d || 1), z = dz / (d || 1), side = Math.sin(f.time * 0.5) > 0 ? 0.6 : -0.6;
+      e.x += (x * way - z * side) * f.stats.speed * dt;
+      e.z += (z * way + x * side) * f.stats.speed * dt;
+      const hx = e.x - f.home.x, hz = e.z - f.home.z, far = Math.hypot(hx, hz), most = 7;
+      if (far > most) { const back = Math.min(far - most, f.stats.speed * 2 * dt); e.x -= hx / far * back; e.z -= hz / far * back; }
+    }
+  },
+
   // Trees, rocks and ice stop everything enemies throw
   stopped(x, z) {
     return !!((this.area.inTrees && this.area.inTrees(x, z)) || (this.area.inIce && this.area.inIce(x, z)) ||
@@ -355,9 +402,11 @@ const Combat = {
       f.trapWait = 5;
       this.addTrap(p.x, p.z);
     }
+    if (f.stats.misty && !f.misty && (f.clear -= dt) <= 0) { f.misty = true; Sound.play('mistBack'); }
     if (f.stun > 0) {
       f.stun -= dt;
       f.dash = 0;
+      if (f.warn) f.warn.visible = false;
       if (f.lane) f.lane.visible = false;
       f.model.rotation.z = Math.sin(f.stun * 18) * 0.2;
     } else if (f.stats.slammer || f.stats.caster) {
@@ -371,6 +420,9 @@ const Combat = {
     } else if (f.stats.dasher) {
       f.model.rotation.z = 0;
       this.skate(f, d, dx, dz, dt);
+    } else if (f.stats.misty) {
+      f.model.rotation.z = 0;
+      this.haunt(f, d, dx, dz, dt);
     } else if (f.stats.spitter) {
       f.model.rotation.z = 0;
       this.spit(f, d, dx, dz, dt);
@@ -534,7 +586,14 @@ const Combat = {
       Effects.fly(b.mesh, dt);
       b.life -= dt;
       const near = (v, size = 1) => Math.hypot(at.x - v.x, at.z - v.z) < 0.7 * Math.max(1, size);
-      const foe = this.foes.find(f => near(f.model.position, f.stats.size));
+      const foe = this.foes.find(f => !f.misty && near(f.model.position, f.stats.size));
+      const mist = !foe && !b.misted && this.foes.find(f => f.misty && near(f.model.position, f.stats.size));
+      if (mist) {                                       // flies straight through the cloud
+        b.misted = true;
+        Effects.ruffle(at);
+        Sound.play('mistPass');
+        if (!this.mistHint) { this.mistHint = true; this.say('Use Flash to blow the mist away!'); }
+      }
       const target = this.targets().find(t => near(t.position));
       const ice = !foe && !target && this.area.inIce && this.area.inIce(at.x, at.z);
       if (foe || target || ice || b.life <= 0) {

@@ -286,6 +286,18 @@ const Effects = {
     spot.scale.setScalar(Math.max(0.01, t));
   },
 
+  // Mist blown outwards by Flash, and a small puff when a Spark flies through it
+  blowMist(at) {
+    for (let i = 0; i < 20; i++) {
+      const a = i / 20 * Math.PI * 2, way = [Math.sin(a), Math.cos(a)];
+      this.bit(this.smoke, { x: at.x + way[0] * 0.6, y: 0.5 + (i % 4) * 0.3, z: at.z + way[1] * 0.6 },
+        { color: [0xf4fafd, 0xd6ecf7, 0xb9dcee][i % 3], size: 0.3, life: 0.5 + Math.random() * 0.3, way, push: 3.4, rise: 0.5, grow: 0.9 });
+    }
+  },
+  ruffle(at) {
+    this.burst({ x: at.x, y: 0.9, z: at.z }, 5, { from: this.smoke, color: [0xf4fafd, 0xd6ecf7], size: 0.16, push: 1.2, rise: 0.4, life: 0.4, grow: 0.6 });
+  },
+
   // Ice dust behind skates, sliding feet and sliding blocks
   dust(x, z, size = 0.07) {
     this.bit(this.shards, { x, y: 0.12, z }, { color: Math.random() < 0.5 ? 0xffffff : 0xbfeaff, size, life: 0.35, spread: 0.15, push: 0.8, rise: 0.9, fall: 4 });

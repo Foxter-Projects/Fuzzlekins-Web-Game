@@ -275,7 +275,7 @@ const Forest = {
       Effects.dust(b.x - Math.sign(b.vx) * 0.7, b.z - Math.sign(b.vz) * 0.7, 0.09);
       [...Combat.foes].forEach(f => {                    // enemies in the way get knocked
         const e = f.model.position;
-        if (f.hitTime <= 0 && Math.abs(e.x - b.x) < 1.25 && Math.abs(e.z - b.z) < 1.25) { f.stun = 1; Combat.damage(f, 1); }
+        if (!f.misty && f.hitTime <= 0 && Math.abs(e.x - b.x) < 1.25 && Math.abs(e.z - b.z) < 1.25) { f.stun = 1; Combat.damage(f, 1); }
       });
       const steps = Math.ceil(Math.hypot(b.vx, b.vz) * dt / 0.05), vx = b.vx * dt / steps, vz = b.vz * dt / steps;
       let went = true;

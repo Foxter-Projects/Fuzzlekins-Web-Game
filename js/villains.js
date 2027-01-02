@@ -405,6 +405,59 @@ const Villains = {
     return j.root;
   },
 
+  // Mist Wisp: a floating ghost with curls of mist, hidden inside a cloud until Flash blows it away
+  wisp() {
+    const skin = 0x5a5272, mist = 0xc3e3f2, pale = 0xe4f4fb, blue = 0x93c5e0, { ball, spike } = Models;
+    const j = this.skeleton({ hip: 0.62, neck: 0.98, shoulder: [0.34, 0.86, 0.08], leg: [0, 0, 0] });
+    const body = Models.part(91)
+      .add(ball(0.34), skin, { at: [0, 0.06, 0], size: [1.02, 1.1, 0.9], rough: 0.05, vary: 0.12 })
+      .add(new THREE.ConeGeometry(0.3, 0.6, 7), skin, { at: [0, -0.3, -0.05], turn: [Math.PI - 0.2, 0, 0], rough: 0.05, vary: 0.12 });
+    const curls = Models.part(92), curl = (part, points, thick, thin, color = mist) => this.chain(part, color, points, thick, thin, { vary: 0.12 });
+    curl(curls, [[0, -0.42, -0.1], [0.02, -0.54, -0.3], [0.04, -0.5, -0.56], [0, -0.3, -0.74], [-0.06, -0.24, -0.94]], 0.17, 0.02, blue);       // tail
+    [-1, 1].forEach(s => {
+      curl(curls, [[0.1 * s, 0.24, 0.36], [0.36 * s, 0.24, 0.26], [0.56 * s, 0.34, 0.02], [0.66 * s, 0.56, -0.16], [0.58 * s, 0.76, -0.24]], 0.14, 0.03, s > 0 ? mist : pale);   // collar
+      curl(curls, [[0.06 * s, -0.08, 0.34], [0.34 * s, -0.12, 0.2], [0.42 * s, -0.1, -0.1], [0.28 * s, -0.04, -0.36]], 0.09, 0.05, s > 0 ? pale : mist);      // waist
+    });
+    j.torso.add(body.mesh(), curls.mesh(Models.bright));
+
+    const head = Models.part(93)
+      .add(ball(0.47), skin, { at: [0, 0.3, 0], size: [1.06, 0.94, 0.96], rough: 0.05, vary: 0.12 })
+      .add(ball(0.15, 1), skin, { at: [0, 0.16, 0.37], size: [1.4, 0.7, 0.7] });
+    [-1, 1].forEach(s => head.add(new THREE.BoxGeometry(0.2, 0.022, 0.02), 0x1b1528, { at: [0.09 * s, 0.11, 0.47], turn: [0, 0.2 * s, 0.35 * s] }));
+    const top = Models.part(94);
+    curl(top, [[0.04, 0.62, 0.3], [-0.05, 0.74, 0.12], [0.06, 0.74, -0.14], [-0.08, 0.66, -0.4], [0.06, 0.68, -0.6], [0.2, 0.84, -0.68]], 0.17, 0.02, pale);
+    [-1, 1].forEach(s => {
+      curl(top, [[0.34 * s, 0.58, 0.02], [0.5 * s, 0.72, -0.04], [0.5 * s, 0.94, -0.08]], 0.11, 0.02);
+      top.add(spike(0.08, 0.24), blue, { at: [0.5 * s, 0.44, -0.08], turn: [0, 0, -1.1 * s] });
+    });
+    j.head.add(head.mesh(), top.mesh(Models.bright));
+    this.eyes(j.head, { y: 0.31, z: 0.4, size: 0.13, brow: 0x40385a });
+    [['Left', 1], ['Right', -1]].forEach(([n, s]) => {
+      j['arm' + n].rotation.z = 0.5 * s;
+      j['arm' + n].add(this.arm(skin, s, 0.34, 0.085).mesh());
+    });
+
+    const cloud = new THREE.Group(), puffs = Models.part(95);
+    cloud.name = 'cloud';
+    for (let i = 0; i < 21; i++) {                        // puffs from the ground up over its head, thin enough for its eyes to glow through
+      const a = i * 2.4, up = i / 20, r = 0.72 - up * up * 0.5, y = 0.3 + up * 1.42;
+      puffs.add(ball(0.34 + (i % 4) * 0.05, 1), [pale, mist, 0xf4fafd][i % 3], { at: [Math.sin(a) * r, y, Math.cos(a) * r], size: [1, 0.8, 1], rough: 0.12, vary: 0.06 });
+    }
+    cloud.add(puffs.mesh(this.mistLook || (this.mistLook = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.56, depthWrite: false }))));
+    j.root.add(cloud);
+    return j.root;
+  },
+
+  // The cloud turns slowly, shrinks away after a Flash and grows back later
+  drift(f, dt) {
+    const cloud = f.limbs.cloud, size = f.misty ? 1 + Math.sin(f.time * 2.2) * 0.05 : f.clear < 0.5 ? 0.45 : 0.01;
+    cloud.rotation.y += dt * (f.windup > 0 || f.dash > 0 ? 3 : 0.7);
+    cloud.scale.setScalar(cloud.scale.x + (size - cloud.scale.x) * Math.min(1, dt * (size < 0.1 ? 14 : 5)));
+    cloud.visible = cloud.scale.x > 0.05;
+    f.model.position.y = 0.28 + Math.sin(f.time * 2) * 0.09;
+    f.lane.position.y = 0.16 - f.model.position.y;
+  },
+
   // Cheeks swell and the snowball grows, then the mouth is empty for a while
   puffUp(f, dt) {
     const l = f.limbs, t = f.windup > 0 ? 1 - f.windup / f.full : 0;
@@ -427,6 +480,7 @@ const Villains = {
     creeper:     { rest: [0, 0, 0], ready: [-0.45, -0.9, -0.9], strike: [0.2, -0.2, -0.2] },
     skitter:     { rest: [0.25, 0.5, 0.5], ready: [-0.3, 0.9, 0.9], strike: [0.75, 1.1, 1.1] },
     spitter:     { rest: [0.04, -0.7, -0.7], ready: [-0.28, -1.5, -1.5], strike: [0.5, 0.2, 0.2] },
+    wisp:        { rest: [0.12, -0.9, -0.9], ready: [-0.35, -2.3, -2.3], strike: [0.7, -1.5, -1.5] },
     hulk:        { rest: [0.08, -0.15, -0.15], ready: [-0.2, -2.9, -2.9], strike: [0.45, -0.7, -0.7] },
     snag:        { rest: [0.2, -1.1, -0.3], ready: [-0.15, -2.5, -2.3], strike: [0.45, -1.5, -1.4] }
   },
@@ -461,6 +515,7 @@ const Villains = {
     l.legLeft.rotation.x = step * 0.65;
     l.legRight.rotation.x = -step * 0.65;
     f.model.position.y = Math.abs(step) * 0.07;
+    if (f.limbs.cloud) this.drift(f, dt);
     f.model.scale.y = f.model.scale.x * (f.hitTime > 0 ? 0.82 : 1);  // squashes when hit
   }
 };
